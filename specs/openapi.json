@@ -221,7 +221,7 @@
     },
     {
       "name": "Sandboxes",
-      "description": "Sandboxes are isolated microVMs that run your code. By sending requests\nto the `/v2/sandboxes` endpoints, you can create, list, retrieve, pause,\nresume, fork, roll back, and delete sandboxes; start, list, signal,\nwrite stdin to, and attach to commands inside a sandbox; start exec\nsessions with streaming output, resize, and stdin; upload, download,\nlist, and manage files;\ncreate, list, update, and delete team custom templates and poll their\nbuilds; and create, list, retrieve, and delete sandbox snapshots."
+      "description": "Sandboxes are isolated microVMs that run your code. By sending requests\nto the `/v2/sandboxes` endpoints, you can create, list, retrieve, pause,\nresume, fork, roll back, and delete sandboxes; start, list, signal,\nwrite stdin to, and attach to commands inside a sandbox; start exec\nsessions with streaming output, resize, and stdin; upload, download,\nlist, and manage files;\ncreate, list, update, and delete team custom templates and poll their\nbuilds; create, list, retrieve, and delete sandbox snapshots; and create,\nlist, retrieve, and delete persistent workspaces that outlive any one\nsandbox and attach to a sandbox on create."
     },
     {
       "name": "Security",
@@ -22423,6 +22423,22 @@
                     ]
                   }
                 },
+                "Create a New Database Cluster with storage autoscaling": {
+                  "value": {
+                    "name": "backend",
+                    "engine": "pg",
+                    "version": "14",
+                    "region": "nyc3",
+                    "size": "db-s-2vcpu-4gb",
+                    "num_nodes": 2,
+                    "storage_size_mib": 61440,
+                    "storage_autoscale": {
+                      "enabled": true,
+                      "threshold_percent": 80,
+                      "increment_gib": 10
+                    }
+                  }
+                },
                 "Restore from a Database Cluster Backup": {
                   "value": {
                     "name": "backend-restored",
@@ -39515,7 +39531,7 @@
       "post": {
         "operationId": "microvms_create",
         "summary": "Create a MicroVM",
-        "description": "To create a MicroVM, send a POST request to `/v2/microvms`.\n\n`name` and `source` are required. Set `source.oci_ref` to create the MicroVM from a\n`linux/amd64` container image, or `source.checkpoint_id` to create it from a checkpoint.\nWith `oci_ref`, `region` and `size` are also required.\n\nA MicroVM created from an image is returned with `state` set to `creating`. Poll\n`GET /v2/microvms/{microvm_id}` until `state` is `running`. A MicroVM created from a\ncheckpoint is usually returned already `running`.\n\nAll settings are fixed at creation. There is no update endpoint.\n",
+        "description": "To create a MicroVM, send a POST request to `/v2/microvms`.\n\n`name` and `source` are required. Set `source.oci_ref` to create the MicroVM from a\n`linux/amd64` container image, or `source.checkpoint_id` to create it from a checkpoint.\nWith `oci_ref`, `region` and `size` are also required. For a private image in a\nregistry other than DigitalOcean Container Registry, also set\n`source.registry_credential`.\n\nA MicroVM created from an image is returned with `state` set to `creating`. Poll\n`GET /v2/microvms/{microvm_id}` until `state` is `running`. A MicroVM created from a\ncheckpoint is usually returned already `running`.\n\nAll settings are fixed at creation. There is no update endpoint.\n",
         "tags": [
           "MicroVMs"
         ],
@@ -39567,6 +39583,24 @@
                     "command": [
                       "exec nginx -g 'daemon off;'"
                     ]
+                  }
+                },
+                "From a Private Registry": {
+                  "value": {
+                    "name": "example-private-image",
+                    "region": "mkc1",
+                    "size": {
+                      "cpu": 1,
+                      "memory": 2048
+                    },
+                    "source": {
+                      "oci_ref": "123456789012.dkr.ecr.us-east-1.amazonaws.com/example:latest",
+                      "registry_credential": {
+                        "username": "AWS",
+                        "password": "example-registry-token"
+                      }
+                    },
+                    "http_port": 80
                   }
                 },
                 "From a Checkpoint": {
@@ -50265,6 +50299,249 @@
           {
             "bearer_auth": [
               "sandbox:create"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/workspaces": {
+      "get": {
+        "operationId": "sandboxes_list_workspaces",
+        "summary": "List Workspaces",
+        "description": "List your team's persistent workspaces, optionally filtered by state.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/parameters_page_size"
+          },
+          {
+            "$ref": "#/components/parameters/parameters_page_token"
+          },
+          {
+            "$ref": "#/components/parameters/workspace_state"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/all_workspaces"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/workspaces?page_size=50\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox_workspaces:read"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "operationId": "sandboxes_create_workspace",
+        "summary": "Create a Workspace",
+        "description": "Create a persistent workspace of the given size. A workspace is a durable\ndisk that outlives any one sandbox. A successful create responds\n`201 Created`, with `Location` set to the new workspace. Attach it to a\nsandbox by passing its ID as `workspace_id` when you create the sandbox.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/workspace_create"
+              },
+              "examples": {
+                "Create Workspace": {
+                  "value": {
+                    "name": "my-workspace",
+                    "size_limit_gib": 10
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/workspace_created"
+          },
+          "400": {
+            "description": "The body is not valid JSON, or it contains an unknown field.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error-2"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/errors_conflict-2"
+          },
+          "422": {
+            "$ref": "#/components/responses/errors_unprocessable_entity"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"name\":\"my-workspace\",\"size_limit_gib\":10}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/workspaces\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox_workspaces:create"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/workspaces/{workspace_id}": {
+      "get": {
+        "operationId": "sandboxes_get_workspace",
+        "summary": "Retrieve a Workspace",
+        "description": "Retrieve a workspace by ID. The workspace must belong to your team.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/workspace_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/workspace"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/workspaces/$WORKSPACE_ID\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox_workspaces:read"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "sandboxes_delete_workspace",
+        "summary": "Delete a Workspace",
+        "description": "Delete a workspace and its data. Only a workspace that is not attached to a\nsandbox can be deleted.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/workspace_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/deleted"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/errors_conflict-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X DELETE \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/workspaces/$WORKSPACE_ID\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox_workspaces:delete"
             ]
           }
         ]
@@ -76289,6 +76566,26 @@
         },
         "example": "SANDBOX_STATE_RUNNING"
       },
+      "workspace_state": {
+        "in": "query",
+        "name": "state",
+        "required": false,
+        "description": "Return only workspaces in this state. When unset, return workspaces in any state.",
+        "schema": {
+          "$ref": "#/components/schemas/workspace_state-2"
+        },
+        "example": "WORKSPACE_STATE_AVAILABLE"
+      },
+      "workspace_id": {
+        "in": "path",
+        "name": "workspace_id",
+        "description": "The unique ID of the workspace.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "44444444-5555-4666-8777-888888888888"
+      },
       "template_id": {
         "in": "path",
         "name": "template_id",
@@ -91822,7 +92119,17 @@
                 "$ref": "#/components/schemas/database_autoscale_params"
               }
             ],
-            "description": "Autoscaling configuration for the database cluster. Currently only supports storage autoscaling. If null, autoscaling is not configured for the cluster."
+            "readOnly": true,
+            "description": "Autoscaling configuration for the database cluster. Currently only supports storage autoscaling. If null, autoscaling is not configured for the cluster. To configure storage autoscaling when creating a cluster, use `storage_autoscale`."
+          },
+          "storage_autoscale": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/database_storage_autoscale_params"
+              }
+            ],
+            "writeOnly": true,
+            "description": "Storage autoscaling configuration to apply when creating the cluster. If omitted, storage autoscaling is not configured, except on Advanced Edition clusters (the `advanced_pg` and `advanced_mysql` engines), where it is enabled with an 80% threshold and 10 GiB increments. Responses return the configuration in `autoscale`. To change the configuration of an existing cluster, send a PUT request to `/v2/databases/$DATABASE_ID/autoscale`."
           },
           "do_settings": {
             "allOf": [
@@ -104417,8 +104724,32 @@
         "properties": {
           "oci_ref": {
             "type": "string",
-            "description": "A reference to a `linux/amd64` container image in the form `registry/repository:tag`. The image can be public, such as an image on Docker Hub, or private in your team's DigitalOcean Container Registry.",
+            "description": "A reference to a `linux/amd64` container image in the form `registry/repository:tag`. The image can be public, such as an image on Docker Hub, or private in your team's DigitalOcean Container Registry. A private image in any other registry needs `registry_credential`.",
             "example": "docker.io/library/nginx:latest"
+          },
+          "registry_credential": {
+            "type": "object",
+            "writeOnly": true,
+            "description": "The login for a private `oci_ref` image in a registry other than DigitalOcean Container Registry, for example Amazon ECR. Only valid with `oci_ref`, and rejected for a DigitalOcean Container Registry image. The image is pulled once, during the create. The login is held in a secrets vault for that pull, deleted when the create ends, and never returned by the API. Requires the `registry_credentials` feature.",
+            "required": [
+              "username",
+              "password"
+            ],
+            "properties": {
+              "username": {
+                "type": "string",
+                "maxLength": 255,
+                "description": "The registry user name. For Amazon ECR this is `AWS`.",
+                "example": "AWS"
+              },
+              "password": {
+                "type": "string",
+                "writeOnly": true,
+                "maxLength": 8192,
+                "description": "The registry password or token. A short-lived token must be valid when the create runs. For Amazon ECR, use the output of `aws ecr get-login-password`.",
+                "example": "example-registry-token"
+              }
+            }
           },
           "checkpoint_id": {
             "type": "string",
@@ -104978,7 +105309,7 @@
           },
           "features": {
             "type": "array",
-            "description": "Features and whether they are enabled for your team. `exec_pty` gates `exec` and `console`; `port_forward` gates `port_forward`; `file_transfer` gates `files`; `egress_policy` gates `egress_policy` on create; `egress_credentials` gates `egress_policy.credentials` (requires `egress_policy`, and only in regions that support credential injection).",
+            "description": "Features and whether they are enabled for your team. `exec_pty` gates `exec` and `console`; `port_forward` gates `port_forward`; `file_transfer` gates `files`; `egress_policy` gates `egress_policy` on create; `egress_credentials` gates `egress_policy.credentials` (requires `egress_policy`, and only in regions that support credential injection); `registry_credentials` gates `source.registry_credential` on create.",
             "items": {
               "type": "object",
               "properties": {
@@ -108416,6 +108747,103 @@
           },
           "network": {
             "$ref": "#/components/schemas/sandbox_network"
+          },
+          "workspace_id": {
+            "type": "string",
+            "description": "The ID of a persistent workspace to attach to the sandbox. The workspace must be `WORKSPACE_STATE_AVAILABLE`. Create one with `POST /v2/sandboxes/workspaces`.",
+            "example": "44444444-5555-4666-8777-888888888888"
+          }
+        }
+      },
+      "workspace_state-2": {
+        "type": "string",
+        "description": "The state of a workspace.\n- `WORKSPACE_STATE_CREATING`: The workspace is being created. - `WORKSPACE_STATE_AVAILABLE`: The workspace is ready to attach to a sandbox. - `WORKSPACE_STATE_ATTACHING`: A sandbox is starting with the workspace\n  attached.\n- `WORKSPACE_STATE_ATTACHED`: The workspace is attached to a sandbox. - `WORKSPACE_STATE_RELEASING`: The workspace is being saved after its sandbox\n  went away.\n- `WORKSPACE_STATE_DELETING`: The workspace is being deleted. - `WORKSPACE_STATE_FAILED`: The workspace failed.",
+        "enum": [
+          "WORKSPACE_STATE_UNSPECIFIED",
+          "WORKSPACE_STATE_CREATING",
+          "WORKSPACE_STATE_AVAILABLE",
+          "WORKSPACE_STATE_ATTACHING",
+          "WORKSPACE_STATE_ATTACHED",
+          "WORKSPACE_STATE_RELEASING",
+          "WORKSPACE_STATE_DELETING",
+          "WORKSPACE_STATE_FAILED"
+        ],
+        "default": "WORKSPACE_STATE_UNSPECIFIED",
+        "example": "WORKSPACE_STATE_AVAILABLE"
+      },
+      "workspace-2": {
+        "type": "object",
+        "description": "A persistent disk that outlives any one sandbox.",
+        "required": [
+          "workspace_id",
+          "size_limit_gib",
+          "state",
+          "created_at"
+        ],
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "readOnly": true,
+            "description": "The unique ID of the workspace.",
+            "example": "44444444-5555-4666-8777-888888888888"
+          },
+          "name": {
+            "type": "string",
+            "readOnly": true,
+            "description": "The name of the workspace. Empty when none was given.",
+            "example": "my-workspace"
+          },
+          "size_limit_gib": {
+            "type": "integer",
+            "format": "int64",
+            "readOnly": true,
+            "description": "The size limit of the workspace, in GiB.",
+            "example": 10
+          },
+          "state": {
+            "$ref": "#/components/schemas/workspace_state-2"
+          },
+          "attached_sandbox_id": {
+            "type": "string",
+            "readOnly": true,
+            "description": "The ID of the sandbox the workspace is attached to. Empty when it is not attached.",
+            "example": "01a0ef1a-d873-793d-ae6a-5dd6239be62a"
+          },
+          "last_saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "The last time the workspace data was saved, in ISO 8601 format.",
+            "example": "2026-11-20T12:30:00Z"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "The time the workspace was created, in ISO 8601 format.",
+            "example": "2026-11-20T12:00:00Z"
+          }
+        }
+      },
+      "workspace_create": {
+        "type": "object",
+        "description": "The body of a create-workspace request.",
+        "required": [
+          "size_limit_gib"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "An optional label for the workspace.",
+            "example": "my-workspace"
+          },
+          "size_limit_gib": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "The size limit of the workspace, in GiB. At most 100.",
+            "example": 10
           }
         }
       },
@@ -130879,20 +131307,13 @@
         "content": {
           "application/json": {
             "schema": {
-              "type": "object",
-              "properties": {
-                "autoscale": {
-                  "$ref": "#/components/schemas/database_autoscale_params"
-                }
-              }
+              "$ref": "#/components/schemas/database_autoscale_params"
             },
             "example": {
-              "autoscale": {
-                "storage": {
-                  "enabled": true,
-                  "threshold_percent": 80,
-                  "increment_gib": 10
-                }
+              "storage": {
+                "enabled": true,
+                "threshold_percent": 80,
+                "increment_gib": 10
               }
             }
           }
@@ -142221,6 +142642,191 @@
           }
         }
       },
+      "all_workspaces": {
+        "description": "The response is a JSON object with a `workspaces` array and an optional `next_page_token` for cursor pagination.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "workspaces": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/workspace-2"
+                  }
+                },
+                "next_page_token": {
+                  "type": "string",
+                  "description": "The token for the next page. Empty on the last page.",
+                  "example": ""
+                }
+              }
+            },
+            "examples": {
+              "Workspaces Page": {
+                "value": {
+                  "workspaces": [
+                    {
+                      "workspace_id": "44444444-5555-4666-8777-888888888888",
+                      "name": "my-workspace",
+                      "size_limit_gib": 10,
+                      "state": "WORKSPACE_STATE_AVAILABLE",
+                      "last_saved_at": "2026-11-20T12:30:00Z",
+                      "created_at": "2026-11-20T12:00:00Z"
+                    }
+                  ],
+                  "next_page_token": ""
+                }
+              }
+            }
+          }
+        }
+      },
+      "workspace_created": {
+        "description": "The workspace was created. `Location` may be set to the new workspace.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          },
+          "Location": {
+            "description": "The URL of the newly created workspace.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "/v2/sandboxes/workspaces/44444444-5555-4666-8777-888888888888"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "$ref": "#/components/schemas/workspace-2"
+                }
+              }
+            },
+            "examples": {
+              "Created Workspace": {
+                "value": {
+                  "workspace": {
+                    "workspace_id": "44444444-5555-4666-8777-888888888888",
+                    "name": "my-workspace",
+                    "size_limit_gib": 10,
+                    "state": "WORKSPACE_STATE_CREATING",
+                    "created_at": "2026-11-20T12:00:00Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "workspace": {
+        "description": "A successful response with a single workspace.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "workspace": {
+                  "$ref": "#/components/schemas/workspace-2"
+                }
+              }
+            },
+            "examples": {
+              "Workspace": {
+                "value": {
+                  "workspace": {
+                    "workspace_id": "44444444-5555-4666-8777-888888888888",
+                    "name": "my-workspace",
+                    "size_limit_gib": 10,
+                    "state": "WORKSPACE_STATE_ATTACHED",
+                    "attached_sandbox_id": "01a0ef1a-d873-793d-ae6a-5dd6239be62a",
+                    "last_saved_at": "2026-11-20T12:30:00Z",
+                    "created_at": "2026-11-20T12:00:00Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors_not_found-2": {
+        "description": "The requested sandbox or template was not found for your team.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error-2"
+            },
+            "example": {
+              "id": "not_found",
+              "message": "Sandbox not found for your team.",
+              "request_id": "4851a473-1621-42ea-b2f9-5071c0ea8414"
+            }
+          }
+        }
+      },
+      "deleted": {
+        "description": "The sandbox was deleted. The response body is empty.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      },
       "all_templates": {
         "description": "The response is a JSON object with a `templates` array and an optional `next_page_token` for cursor pagination.",
         "headers": {
@@ -142376,53 +142982,6 @@
                   }
                 }
               }
-            }
-          }
-        }
-      },
-      "errors_not_found-2": {
-        "description": "The requested sandbox or template was not found for your team.",
-        "headers": {
-          "ratelimit-limit": {
-            "$ref": "#/components/headers/ratelimit-limit"
-          },
-          "ratelimit-remaining": {
-            "$ref": "#/components/headers/ratelimit-remaining"
-          },
-          "ratelimit-reset": {
-            "$ref": "#/components/headers/ratelimit-reset"
-          }
-        },
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/error-2"
-            },
-            "example": {
-              "id": "not_found",
-              "message": "Sandbox not found for your team.",
-              "request_id": "4851a473-1621-42ea-b2f9-5071c0ea8414"
-            }
-          }
-        }
-      },
-      "deleted": {
-        "description": "The sandbox was deleted. The response body is empty.",
-        "headers": {
-          "ratelimit-limit": {
-            "$ref": "#/components/headers/ratelimit-limit"
-          },
-          "ratelimit-remaining": {
-            "$ref": "#/components/headers/ratelimit-remaining"
-          },
-          "ratelimit-reset": {
-            "$ref": "#/components/headers/ratelimit-reset"
-          }
-        },
-        "content": {
-          "application/json": {
-            "schema": {
-              "type": "object"
             }
           }
         }
