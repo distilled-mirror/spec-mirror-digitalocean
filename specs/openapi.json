@@ -221,7 +221,7 @@
     },
     {
       "name": "Sandboxes",
-      "description": "Sandboxes are isolated microVMs that run your code. By sending requests\nto the `/v2/sandboxes` endpoints, you can create, list, retrieve, pause,\nresume, fork, roll back, and delete sandboxes; start, list, signal,\nwrite stdin to, and attach to commands inside a sandbox; start exec\nsessions with streaming output, resize, and stdin; upload, download,\nlist, and manage files;\ncreate, list, update, and delete team custom templates and poll their\nbuilds; create, list, retrieve, and delete sandbox snapshots; and create,\nlist, retrieve, and delete persistent workspaces that outlive any one\nsandbox and attach to a sandbox on create."
+      "description": "Sandboxes are isolated microVMs that run your code. By sending requests\nto the `/v2/sandboxes` endpoints, you can create, list, retrieve, pause,\nresume, fork, roll back, and delete sandboxes; start, list, signal,\nwrite stdin to, and attach to commands inside a sandbox; start exec\nsessions with streaming output, resize, and stdin; upload, download,\nlist, and manage files;\ncreate, list, update, and delete team custom templates and poll their\nbuilds; create, list, retrieve, and delete sandbox snapshots; create,\nlist, retrieve, and delete persistent workspaces that outlive any one\nsandbox and attach to a sandbox on create; and retrieve HTTPS preview\nURLs for guest ports published on create (`ingress_ports`)."
     },
     {
       "name": "Security",
@@ -10888,7 +10888,7 @@
       "patch": {
         "operationId": "harness_update_session",
         "summary": "Update a session's settings.",
-        "description": "Updates the settings of an existing session. Changes apply to this session only; the agent\nconfig the session was created from is not modified.\n\nEach request makes one of two kinds of update, and the two can't be combined:\n\n- **Session preferences**: set `resume_on_topoff`. Applied immediately; returns `200`.\n- **Session settings**: set `manifest_yaml` to a partial manifest that holds only the sections\n  to change. Applied in the background; returns `202`.\n\nAn empty body (`{}`) returns `400`.\n\n### Updatable session settings\n\n| Section | What it changes | Agent restart |\n| --- | --- | --- |\n| `tools` | The session's Action Gateway tools (`do.actions` entries). Custom MCP servers too, where the session's `mutability.custom_tools` is `true`. | No (LangGraph: yes). A custom MCP server change: when it alters the agent's environment |\n| `env` | Environment variables (name and value). | Yes |\n| `env.HARNESS_INFERENCE_MODEL` | The model, for sessions that use DigitalOcean Serverless Inference. | Yes |\n| `env.MODEL`, `env.OPENAI_MODEL`, `env.ANTHROPIC_MODEL` | The model, for sessions that use their own OpenAI-compatible or Anthropic endpoint. | Yes |\n| `secrets` | Plain secrets (name and value). | Yes |\n| `secrets` (URL-bound) | URL-bound secrets: value, `url`, and `scheme`. | No |\n| `secrets` (OAuth) | The provider connection an OAuth secret uses (`actor`). | Yes |\n| `egress` | The hosts and IP addresses the session can reach (`allow_hosts` and `allow_ips`). | No |\n| `permissions` | The permission policy: the default action and the full rules list. What can change depends on the agent; see below. | No (LangGraph: yes for `do.actions` rules or `default`) |\n| `skills` | The full list of inline skills. Supported on `claude-code`, `codex`, and `opencode`; see below. | No |\n\nSections you omit are not changed. Each section you include replaces that section in full; see\n`manifest_yaml` for the exact rules.\n\n### Changing the model\n\nYou change a session's model through `env`; a top-level `model` section returns `400`. The key\nto set depends on the model endpoint the session was created with:\n\n| Session created with | Model endpoint | `env` key that sets the model |\n| --- | --- | --- |\n| `HARNESS_INFERENCE_MODEL`, and none of the keys below | DigitalOcean Serverless Inference | `HARNESS_INFERENCE_MODEL` |\n| `OPENAI_BASE_URL` | Your OpenAI-compatible endpoint | `MODEL`, or `OPENAI_MODEL` |\n| `ANTHROPIC_BASE_URL`, or an `ANTHROPIC_API_KEY` secret | Your Anthropic endpoint, or the Anthropic API | `ANTHROPIC_MODEL`, or `MODEL` |\n\nA session keeps the model endpoint it was created with. Its provider and base URL can't be\nchanged (`422`). The provider API key (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) can be rotated\nbut not added, removed, or moved to another URL or scheme (`422`). See `manifest_yaml` for the\nrules.\n\nThe following can't be changed on an existing session: the egress VPC (`vpc_uuid` and\n`subnet_uuid`, `422`) and platform-managed model keys. To use a different VPC, create a new\nsession.\n\n### Custom MCP servers\n\nA custom MCP server (`name` and `url`) in `tools` can be added, modified, or removed on a running\nsession only where the session's `mutability.custom_tools` is `true`, and `mutability.tools` is\n`true` too. Read `mutability` from the session (`GET /v2/agents/sessions/{session_id}`). Where\n`custom_tools` is `false`, the request returns `409` and the message ends with\n`(update_unsupported)`. The flag is `false` for every agent until its custom-server update is\nsupported, and a session created before an agent was enabled keeps reading `false`; create a new\nsession to change its custom MCP servers.\n\nInclude the session's other custom MCP servers exactly as they are, because `tools` replaces the\nwhole list. The agent restarts when the change alters its environment (a server added, removed or\nmoved, or a changed credential), and the update then ends `APPLIED_RESTARTED`. A change that\ndoesn't, such as editing the `tools` allowlist of an existing server, ends `APPLIED`.\n\nA server with `auth` that is added, moved to another `url`, or given another secret slot must carry\nits credential in the same request, so a credential never goes to a destination the request did\nnot name. Either send the secret's value in `secrets` (a plain secret), or use a URL-bound secret\nwhose `url` covers the server's URL: the same host, a path prefix of the server's path, and the\ndefault port. A URL-bound secret needs that coverage even when you send its value. Otherwise the\nrequest returns `400`. A server whose `url` differs only in the case of the scheme or host is the\nsame server. A new server host under an egress allowlist also needs `mutability.egress` to be\n`true`.\n\n### Switching an OAuth connection\n\nAn OAuth secret that names a provider connection with `actor` can move to another connection of\nthe same provider while the session runs. `actor` is the connection's `user_id`; see\n[`GET /v2/harness-runtime/auth/{provider}/connections`](#operation/harness_list_provider_connections).\nSend the secret with `source`, `provider`, and the new `actor`, and keep every other secret as\n`{}`. Leaving out `provider` or `actor` returns `400`. See `manifest_yaml` for an example.\n\nThe platform first checks that you can use the new connection: it must be active and owned by\nyou. Another team member's connection returns `400`, even when it is active. Switching back to\nthe connection the agent config names skips this check, so any team member can do it. If the\nplatform can't reach its connection service to check, the request returns `503`; retry it. The\nplatform then gives the session that connection's token and restarts the agent, so the next\n`git` operation uses the new connection. Sending the connection the secret already uses returns\n`200` with `outcome` set to `UNCHANGED`.\n\nThe switch applies to this session only:\n\n- New sessions from the same agent config still start on the connection the config names.\n- A rollback, or a fork from a checkpoint, uses the connection the session had when the\n  checkpoint was taken.\n- The switch changes only the token in the session. Action Gateway tools (`do.actions` entries)\n  keep using the connection Action Gateway picks for the session, so `git` and those tools can\n  act as different accounts.\n- A token the agent already read stays valid with the provider until the old connection is\n  revoked.\n\nSwitching OAuth connections must be enabled for your team (`403` otherwise). The following\nstill require a new session (`422`): adding or removing an OAuth secret, changing its provider,\nand switching an OAuth secret that was created without `actor`.\n\n### URL-bound secrets and egress\n\nURL-bound secret and `egress` changes take effect on the session's next outbound connection.\nAn update that changes only URL-bound secrets and `egress` doesn't restart the agent and ends in\n`APPLIED`. Connections that are already open stay open, including connections to a host that\nthe update removed.\n\nThese updates have the following additional requirements:\n\n- URL-bound secret and egress updates must be enabled for your team. Otherwise, the request\n  returns `403`.\n- The session must have been created with a URL-bound secret or an egress allowlist. A session\n  created with unrestricted egress and no URL-bound secrets can't gain either one: the update\n  ends in `FAILED` with `error` set to `requires_new_session`.\n- Changing `egress`, or adding a URL-bound secret for a host the session can't reach yet,\n  requires that the session's agent runtime supports egress updates. Sessions created before\n  egress updates were available don't support them (`409`).\n\nSee `manifest_yaml` for the format of each change.\n\n### Changing permissions\n\n`permissions` replaces the whole policy: `default` and the full `rules` list. A rule you leave\nout is removed. Use the same fields as when you create the session. `permissions: {}` removes\nthe policy, so the agent goes back to its built-in default, as long as every rule it removes is\none the agent can change (see below). `permissions: null` returns `400`.\n\nRules are checked in the order you list them, and the last rule that matches wins. The order is\npart of the policy, so moving a rule counts as a change and is applied like any other.\n\nThe agent is not restarted; the new rules apply from its next tool call once the update is\n`APPLIED`. On `langgraph`, a change to `do.actions/<tool>` rules or `default` restarts the\nagent, as a `tools` change does.\n\nOnly sessions created after live permissions updates were released can change `permissions`.\nAn older session returns `409`; create a new session instead.\n\nWhat can change depends on the session's agent:\n\n- `claude-code`, `opencode`: `default` and `bash`, `file.read`, `file.write`, `mcp`, and\n  `do.actions/<tool>` rules, with `allow`, `ask`, or `deny`.\n- `openhands`: `default` and `bash`, `file.read`, `file.write`, and `web.fetch` rules. Not\n  `mcp` or `do.actions/<tool>` rules. While the session uses `do.actions` tools, `default`\n  can't change: the change would move the session to a new Action Gateway endpoint, which\n  `openhands` can't pick up while running.\n- `codex`: `default` and `bash` and `do.actions/<tool>` rules, with `allow`, `ask`, or `deny`.\n  Not `file.read`, `file.write`, `web.fetch`, or `mcp` rules.\n- `hermes`, `langgraph`: `do.actions/<tool>` rules with `allow` or `deny`, and `default` set to\n  `allow` or `deny`. Not `ask`, and no other rule types.\n- `crewai`, `cursor`, and any other agent: nothing.\n\n`permissions.filesystem` and `permissions.network` can't be changed on any agent. If your\n`permissions` section leaves them out, the session keeps the ones it has; if it sets them to\nsomething different, the request returns `409`.\n\nOnly the differences from the current policy are checked: rules you add, remove, change, or\nmove, and a changed `default`. Rules you keep as they are never cause a refusal. A removed rule\nis checked like an added one, so a rule of a type the agent can't change can't be removed\neither: every `permissions` section you send has to keep it, and `permissions: {}` returns\n`409` while the policy has one. For example, `{}` returns `409` on a `codex` session with a\n`file.read` rule, or on a `hermes` session with a `bash` rule.\n\nIf any change can't be applied on the session's agent, the request returns `409` and nothing is\napplied, including changes to other sections. The error message names the unsupported changes\nand what the agent can change. Remove them and send the update again. For example:\n\n```\npermissions can't change live on hermes for: bash rule \"rm -rf *\" (only do.actions allow/deny rules and an allow or deny default action can change on this agent). Remove these changes and send the update again (update_unsupported)\n```\n\nIf the agent itself refuses a change after the request is accepted, the update ends `FAILED`\nwith `session.update.reverted` set to `true`, and `session.update.detail` says to remove the\npermission changes the agent can't take and send the update again.\n\n### Changing skills\n\n`skills` replaces the session's whole list of inline skills. Send every skill the session\nshould keep, with the same fields as when you create the session: `name`, `description`,\n`instructions`, and optionally `license`, `metadata`, and `allowed_tools`. A skill you leave\nout is removed. `skills: []` removes every skill, and `skills: null` returns `400`. The list is\nchecked with the same rules and limits as at session creation: at most 32 skills, and at most\n512 KiB for all skills together (`400` otherwise). `manifest_yaml` itself can be at most 1 MiB\nand the request body at most 2 MiB (`413` otherwise). The same skills in a different order are\nnot a change.\n\nThe agent is not restarted, so the conversation continues. The agent reloads its skills, and\nthe new list is in use once the update is `APPLIED`. `session.update.changes.skills` names the\nskills added, removed, or changed, never their content.\n\nChanging `skills` is supported on `claude-code`, `codex`, and `opencode` sessions. On any other\nagent, or on a session created before live updates were available, a manifest with a `skills`\nsection returns `409`, even if the list matches the session's skills. Changing `skills` must be\nenabled for your team (see Requirements below).\n\nIf the agent refuses the new skills after the request is accepted, the update ends `FAILED`\nwith `error` set to `update_failed` and `session.update.reverted` set to `true`, and the\nsession keeps its previous skills. This happens when a skill has the same name as one the\nsession's repository already provides: rename the skill and send the update again on the same\nsession. Only when the session's agent can't reload skills while it runs does the update end\nwith `error` set to `requires_new_session`. If the same update also changes\n`permissions`, the platform can't tell which of the two the agent refused: the update ends\n`FAILED` with `error` set to `update_failed`, and sending the `permissions` and `skills` changes\nas separate updates shows which one the agent can't take.\n\n### Tracking an update\n\n1. A request that changes the session settings returns `202` with `outcome` set to `ACCEPTED`.\n   The session status becomes `SESSION_STATUS_UPDATING`.\n2. Poll [`GET /v2/harness-runtime/sessions/{session_id}`](#operation/harness_get_session)\n   every 2 to 5 seconds until the status is `SESSION_STATUS_READY`, or `SESSION_STATUS_PAUSED`\n   if the session was paused when you sent the update. The session returns to that status\n   whether the update succeeded or failed.\n3. Read `session.update.state`:\n   - `APPLIED`: the update is live.\n   - `APPLIED_RESTARTED`: the update is live and the agent was restarted to apply it.\n   - `FAILED`: the update did not take effect. `session.update.detail` explains why, and\n     `session.update.reverted` is `true` if the previous settings were restored.\n\nTool, URL-bound secret, `egress`, `permissions`, and `skills` updates usually finish within a\nfew seconds, except on `langgraph`, where a `tools` update or a `permissions` change to\n`default` or `do.actions/<tool>` rules restarts the agent. Updates to `env` (including the\nmodel) or plain secrets, and OAuth connection switches, restart the agent and can take up to\nabout two minutes.\n\nIf the request matches the session's current settings, it returns `200` with `outcome` set to\n`UNCHANGED` and nothing is applied.\n\n### Versioning\n\nEach accepted update is recorded with its own `update_id` and the manifest hashes before and\nafter the change (`session.update.previous_hash` and `session.update.manifest_hash`). When an\nupdate fails, the session is rolled back to its previous settings and `session.update.reverted`\nis `true`. Once a session's settings differ from its agent config, the session reports\n`config_drifted: true`, `config_diff` lists the changed entries, and `manifest` holds the\nsettings the session now runs with (without secret values).\n\n### Requirements\n\n- The session status must be `SESSION_STATUS_READY`, `SESSION_STATUS_DETACHED`, or\n  `SESSION_STATUS_PAUSED`. A paused session is resumed to apply the update and paused again\n  afterwards, unless it was paused for zero balance. Any other status returns `409`, including\n  `SESSION_STATUS_PROVISIONING`, `SESSION_STATUS_UPDATING`, a session paused for zero balance,\n  and a destroyed or failed session. A locked session returns `423`.\n- The session must be idle: no agent turn running and no approval pending (`409`).\n- Session settings updates must be enabled for your team. Changing `permissions` must also be\n  enabled for your team; if it isn't, a request whose manifest includes a `permissions`\n  section returns `403`, even if the section matches the session's policy. Likewise, changing\n  `skills` must be enabled for your team; if it isn't, a request whose manifest includes a\n  `skills` section returns `403`, even if the list matches the session's skills.\n- Not every agent runtime supports every section, or every `permissions` change (see Changing\n  permissions above). An unsupported change returns `409`, and nothing is applied.",
+        "description": "Updates the settings of an existing session. Changes apply to this session only; the agent\nconfig the session was created from is not modified.\n\nEach request makes one of two kinds of update, and the two can't be combined:\n\n- **Session preferences**: set `name`, `keep_warm`, or `resume_on_topoff`, in any combination.\n  Applied immediately; returns `200`.\n- **Session settings**: set `manifest_yaml` to a partial manifest that holds only the sections\n  to change. Applied in the background; returns `202`.\n\nAn empty body (`{}`) returns `400`.\n\n### Renaming a session\n\n`name` renames the session. The name must be unique among your team's live sessions, and the\nrename takes effect at once: `GET /v2/harness-runtime/sessions?name=` finds the session under\nthe new name only, and the old name is free for another session. Everything else keeps the name\nthe session was created with: the agent config, the billing records of the session, and the\n`X-Session-Name` header the sandbox sends on outbound requests.\n\n### Keeping a session warm\n\n`keep_warm` turns the session's exemption from idle auto-pause on or off, whatever the manifest\nor the agent set when the session was created. Setting it to `false` starts a full idle timeout\nfrom the time of the request, so the session pauses after that much inactivity. Setting it to\n`true` stops the next auto-pause, but it doesn't resume a session that is already paused (use\n`POST /v2/harness-runtime/sessions/{session_id}/resume`) and doesn't stop a pause that is\nalready running. A session with `idle_timeout_seconds` set can't be made warm (`409`), the same\nas at creation. A fork of the session inherits the current value.\n\nRenaming a session and changing `keep_warm` must be enabled for your team (`403` otherwise).\n\n### Updatable session settings\n\n| Section | What it changes | Agent restart |\n| --- | --- | --- |\n| `tools` | The session's Action Gateway tools (`do.actions` entries). Custom MCP servers too, where the session's `mutability.custom_tools` is `true`. | No (LangGraph: yes). A custom MCP server change: when it alters the agent's environment |\n| `env` | Environment variables (name and value). | Yes |\n| `env.HARNESS_INFERENCE_MODEL` | The model, for sessions that use DigitalOcean Serverless Inference. | Yes |\n| `env.MODEL`, `env.OPENAI_MODEL`, `env.ANTHROPIC_MODEL` | The model, for sessions that use their own OpenAI-compatible or Anthropic endpoint. | Yes |\n| `secrets` | Plain secrets (name and value). | Yes |\n| `secrets` (URL-bound) | URL-bound secrets: value, `url`, and `scheme`. | No |\n| `secrets` (OAuth) | The provider connection an OAuth secret uses (`actor`). | Yes |\n| `egress` | The hosts and IP addresses the session can reach (`allow_hosts` and `allow_ips`). | No |\n| `permissions` | The permission policy: the default action and the full rules list. What can change depends on the agent; see below. | No (LangGraph: yes for `do.actions` rules or `default`) |\n| `skills` | The full list of inline skills. Supported on `claude-code`, `codex`, and `opencode`; see below. | No |\n\nSections you omit are not changed. Each section you include replaces that section in full; see\n`manifest_yaml` for the exact rules.\n\n### Changing the model\n\nYou change a session's model through `env`; a top-level `model` section returns `400`. The key\nto set depends on the model endpoint the session was created with:\n\n| Session created with | Model endpoint | `env` key that sets the model |\n| --- | --- | --- |\n| `HARNESS_INFERENCE_MODEL`, and none of the keys below | DigitalOcean Serverless Inference | `HARNESS_INFERENCE_MODEL` |\n| `OPENAI_BASE_URL` | Your OpenAI-compatible endpoint | `MODEL`, or `OPENAI_MODEL` |\n| `ANTHROPIC_BASE_URL`, or an `ANTHROPIC_API_KEY` secret | Your Anthropic endpoint, or the Anthropic API | `ANTHROPIC_MODEL`, or `MODEL` |\n\nA session keeps the model endpoint it was created with. Its provider and base URL can't be\nchanged (`422`). The provider API key (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) can be rotated\nbut not added, removed, or moved to another URL or scheme (`422`). See `manifest_yaml` for the\nrules.\n\nThe following can't be changed on an existing session: the egress VPC (`vpc_uuid` and\n`subnet_uuid`, `422`) and platform-managed model keys. To use a different VPC, create a new\nsession.\n\n### Custom MCP servers\n\nA custom MCP server (`name` and `url`) in `tools` can be added, modified, or removed on a running\nsession only where the session's `mutability.custom_tools` is `true`, and `mutability.tools` is\n`true` too. Read `mutability` from the session (`GET /v2/agents/sessions/{session_id}`). Where\n`custom_tools` is `false`, the request returns `409` and the message ends with\n`(update_unsupported)`. The flag is `false` for every agent until its custom-server update is\nsupported, and a session created before an agent was enabled keeps reading `false`; create a new\nsession to change its custom MCP servers.\n\nInclude the session's other custom MCP servers exactly as they are, because `tools` replaces the\nwhole list. The agent restarts when the change alters its environment (a server added, removed or\nmoved, or a changed credential), and the update then ends `APPLIED_RESTARTED`. A change that\ndoesn't, such as editing the `tools` allowlist of an existing server, ends `APPLIED`.\n\nA server with `auth` that is added, moved to another `url`, or given another secret slot must carry\nits credential in the same request, so a credential never goes to a destination the request did\nnot name. Either send the secret's value in `secrets` (a plain secret), or use a URL-bound secret\nwhose `url` covers the server's URL: the same host, a path prefix of the server's path, and the\ndefault port. A URL-bound secret needs that coverage even when you send its value. Otherwise the\nrequest returns `400`. A server whose `url` differs only in the case of the scheme or host is the\nsame server. A new server host under an egress allowlist also needs `mutability.egress` to be\n`true`.\n\n### Switching an OAuth connection\n\nAn OAuth secret that names a provider connection with `actor` can move to another connection of\nthe same provider while the session runs. `actor` is the connection's `user_id`; see\n[`GET /v2/harness-runtime/auth/{provider}/connections`](#operation/harness_list_provider_connections).\nSend the secret with `source`, `provider`, and the new `actor`, and keep every other secret as\n`{}`. Leaving out `provider` or `actor` returns `400`. See `manifest_yaml` for an example.\n\nThe platform first checks that you can use the new connection: it must be active and owned by\nyou. Another team member's connection returns `400`, even when it is active. Switching back to\nthe connection the agent config names skips this check, so any team member can do it. If the\nplatform can't reach its connection service to check, the request returns `503`; retry it. The\nplatform then gives the session that connection's token and restarts the agent, so the next\n`git` operation uses the new connection. Sending the connection the secret already uses returns\n`200` with `outcome` set to `UNCHANGED`.\n\nThe switch applies to this session only:\n\n- New sessions from the same agent config still start on the connection the config names.\n- A rollback, or a fork from a checkpoint, uses the connection the session had when the\n  checkpoint was taken.\n- The switch changes only the token in the session. Action Gateway tools (`do.actions` entries)\n  keep using the connection Action Gateway picks for the session, so `git` and those tools can\n  act as different accounts.\n- A token the agent already read stays valid with the provider until the old connection is\n  revoked.\n\nSwitching OAuth connections must be enabled for your team (`403` otherwise). The following\nstill require a new session (`422`): adding or removing an OAuth secret, changing its provider,\nand switching an OAuth secret that was created without `actor`.\n\n### URL-bound secrets and egress\n\nURL-bound secret and `egress` changes take effect on the session's next outbound connection.\nAn update that changes only URL-bound secrets and `egress` doesn't restart the agent and ends in\n`APPLIED`. Connections that are already open stay open, including connections to a host that\nthe update removed.\n\nThese updates have the following additional requirements:\n\n- URL-bound secret and egress updates must be enabled for your team. Otherwise, the request\n  returns `403`.\n- The session must have been created with a URL-bound secret or an egress allowlist. A session\n  created with unrestricted egress and no URL-bound secrets can't gain either one: the update\n  ends in `FAILED` with `error` set to `requires_new_session`.\n- Changing `egress`, or adding a URL-bound secret for a host the session can't reach yet,\n  requires that the session's agent runtime supports egress updates. Sessions created before\n  egress updates were available don't support them (`409`).\n\nSee `manifest_yaml` for the format of each change.\n\n### Changing permissions\n\n`permissions` replaces the whole policy: `default` and the full `rules` list. A rule you leave\nout is removed. Use the same fields as when you create the session. `permissions: {}` removes\nthe policy, so the agent goes back to its built-in default, as long as every rule it removes is\none the agent can change (see below). `permissions: null` returns `400`.\n\nRules are checked in the order you list them, and the last rule that matches wins. The order is\npart of the policy, so moving a rule counts as a change and is applied like any other.\n\nThe agent is not restarted; the new rules apply from its next tool call once the update is\n`APPLIED`. On `langgraph`, a change to `do.actions/<tool>` rules or `default` restarts the\nagent, as a `tools` change does.\n\nOnly sessions created after live permissions updates were released can change `permissions`.\nAn older session returns `409`; create a new session instead.\n\nWhat can change depends on the session's agent:\n\n- `claude-code`, `opencode`: `default` and `bash`, `file.read`, `file.write`, `mcp`, and\n  `do.actions/<tool>` rules, with `allow`, `ask`, or `deny`.\n- `openhands`: `default` and `bash`, `file.read`, `file.write`, and `web.fetch` rules. Not\n  `mcp` or `do.actions/<tool>` rules. While the session uses `do.actions` tools, `default`\n  can't change: the change would move the session to a new Action Gateway endpoint, which\n  `openhands` can't pick up while running.\n- `codex`: `default` and `bash` and `do.actions/<tool>` rules, with `allow`, `ask`, or `deny`.\n  Not `file.read`, `file.write`, `web.fetch`, or `mcp` rules.\n- `hermes`, `langgraph`: `do.actions/<tool>` rules with `allow` or `deny`, and `default` set to\n  `allow` or `deny`. Not `ask`, and no other rule types.\n- `crewai`, `cursor`, and any other agent: nothing.\n\n`permissions.filesystem` and `permissions.network` can't be changed on any agent. If your\n`permissions` section leaves them out, the session keeps the ones it has; if it sets them to\nsomething different, the request returns `409`.\n\nOnly the differences from the current policy are checked: rules you add, remove, change, or\nmove, and a changed `default`. Rules you keep as they are never cause a refusal. A removed rule\nis checked like an added one, so a rule of a type the agent can't change can't be removed\neither: every `permissions` section you send has to keep it, and `permissions: {}` returns\n`409` while the policy has one. For example, `{}` returns `409` on a `codex` session with a\n`file.read` rule, or on a `hermes` session with a `bash` rule.\n\nIf any change can't be applied on the session's agent, the request returns `409` and nothing is\napplied, including changes to other sections. The error message names the unsupported changes\nand what the agent can change. Remove them and send the update again. For example:\n\n```\npermissions can't change live on hermes for: bash rule \"rm -rf *\" (only do.actions allow/deny rules and an allow or deny default action can change on this agent). Remove these changes and send the update again (update_unsupported)\n```\n\nIf the agent itself refuses a change after the request is accepted, the update ends `FAILED`\nwith `session.update.reverted` set to `true`, and `session.update.detail` says to remove the\npermission changes the agent can't take and send the update again.\n\n### Changing skills\n\n`skills` replaces the session's whole list of inline skills. Send every skill the session\nshould keep, with the same fields as when you create the session: `name`, `description`,\n`instructions`, and optionally `license`, `metadata`, and `allowed_tools`. A skill you leave\nout is removed. `skills: []` removes every skill, and `skills: null` returns `400`. The list is\nchecked with the same rules and limits as at session creation: at most 32 skills, and at most\n512 KiB for all skills together (`400` otherwise). `manifest_yaml` itself can be at most 1 MiB\nand the request body at most 2 MiB (`413` otherwise). The same skills in a different order are\nnot a change.\n\nThe agent is not restarted, so the conversation continues. The agent reloads its skills, and\nthe new list is in use once the update is `APPLIED`. `session.update.changes.skills` names the\nskills added, removed, or changed, never their content.\n\nChanging `skills` is supported on `claude-code`, `codex`, and `opencode` sessions. On any other\nagent, or on a session created before live updates were available, a manifest with a `skills`\nsection returns `409`, even if the list matches the session's skills. Changing `skills` must be\nenabled for your team (see Requirements below).\n\nIf the agent refuses the new skills after the request is accepted, the update ends `FAILED`\nwith `error` set to `update_failed` and `session.update.reverted` set to `true`, and the\nsession keeps its previous skills. This happens when a skill has the same name as one the\nsession's repository already provides: rename the skill and send the update again on the same\nsession. Only when the session's agent can't reload skills while it runs does the update end\nwith `error` set to `requires_new_session`. If the same update also changes\n`permissions`, the platform can't tell which of the two the agent refused: the update ends\n`FAILED` with `error` set to `update_failed`, and sending the `permissions` and `skills` changes\nas separate updates shows which one the agent can't take.\n\n### Tracking an update\n\n1. A request that changes the session settings returns `202` with `outcome` set to `ACCEPTED`.\n   The session status becomes `SESSION_STATUS_UPDATING`.\n2. Poll [`GET /v2/harness-runtime/sessions/{session_id}`](#operation/harness_get_session)\n   every 2 to 5 seconds until the status is `SESSION_STATUS_READY`, or `SESSION_STATUS_PAUSED`\n   if the session was paused when you sent the update. The session returns to that status\n   whether the update succeeded or failed.\n3. Read `session.update.state`:\n   - `APPLIED`: the update is live.\n   - `APPLIED_RESTARTED`: the update is live and the agent was restarted to apply it.\n   - `FAILED`: the update did not take effect. `session.update.detail` explains why, and\n     `session.update.reverted` is `true` if the previous settings were restored.\n\nTool, URL-bound secret, `egress`, `permissions`, and `skills` updates usually finish within a\nfew seconds, except on `langgraph`, where a `tools` update or a `permissions` change to\n`default` or `do.actions/<tool>` rules restarts the agent. Updates to `env` (including the\nmodel) or plain secrets, and OAuth connection switches, restart the agent and can take up to\nabout two minutes.\n\nIf the request matches the session's current settings, it returns `200` with `outcome` set to\n`UNCHANGED` and nothing is applied.\n\n### Versioning\n\nEach accepted update is recorded with its own `update_id` and the manifest hashes before and\nafter the change (`session.update.previous_hash` and `session.update.manifest_hash`). When an\nupdate fails, the session is rolled back to its previous settings and `session.update.reverted`\nis `true`. Once a session's settings differ from its agent config, the session reports\n`config_drifted: true`, `config_diff` lists the changed entries, and `manifest` holds the\nsettings the session now runs with (without secret values).\n\n### Requirements\n\n- The session status must be `SESSION_STATUS_READY`, `SESSION_STATUS_DETACHED`, or\n  `SESSION_STATUS_PAUSED`. A paused session is resumed to apply the update and paused again\n  afterwards, unless it was paused for zero balance. Any other status returns `409`, including\n  `SESSION_STATUS_PROVISIONING`, `SESSION_STATUS_UPDATING`, a session paused for zero balance,\n  and a destroyed or failed session. A locked session returns `423`.\n- The session must be idle: no agent turn running and no approval pending (`409`).\n- Session settings updates must be enabled for your team. Changing `permissions` must also be\n  enabled for your team; if it isn't, a request whose manifest includes a `permissions`\n  section returns `403`, even if the section matches the session's policy. Likewise, changing\n  `skills` must be enabled for your team; if it isn't, a request whose manifest includes a\n  `skills` section returns `403`, even if the list matches the session's skills.\n- Not every agent runtime supports every section, or every `permissions` change (see Changing\n  permissions above). An unsupported change returns `409`, and nothing is applied.",
         "tags": [
           "Harness Runtime"
         ],
@@ -10914,11 +10914,11 @@
               }
             }
           },
-          "description": "Set either `resume_on_topoff` or `manifest_yaml`, not both."
+          "description": "Set the session preferences (`name`, `keep_warm`, `resume_on_topoff`) or `manifest_yaml`, not both."
         },
         "responses": {
           "200": {
-            "description": "The session was updated (`resume_on_topoff`), or the requested session settings match the current ones and nothing was applied (`outcome` is `UNCHANGED`).",
+            "description": "The session was updated (`name`, `keep_warm`, or `resume_on_topoff`), or the requested session settings match the current ones and nothing was applied (`outcome` is `UNCHANGED`).",
             "headers": {
               "ratelimit-limit": {
                 "$ref": "#/components/headers/ratelimit-limit"
@@ -10960,7 +10960,7 @@
             }
           },
           "400": {
-            "description": "The request is invalid. For example: the body is empty or not valid JSON, `manifest_yaml` is not valid YAML, a field or manifest section is not recognized, a value is invalid, or both `resume_on_topoff` and `manifest_yaml` are set. A top-level `model` section (set the model in `env` instead), `permissions: null`, and `skills: null` also return `400`, as do a malformed model name and a `skills` list that isn't valid (for example, a duplicate or badly formed skill name, a missing `description` or `instructions`, more than 32 skills, or more than 512 KiB of skills in total). A URL-bound secret moved to a new host or path, or to `scheme: raw`, without `value` returns `400`. An OAuth secret switched to a connection you can't use also returns `400`: no connection has that `actor`, or the connection is pending, expired, revoked, or another team member's. So does an OAuth connection switch that leaves out `provider` or `actor`.",
+            "description": "The request is invalid. For example: the body is empty or not valid JSON, `manifest_yaml` is not valid YAML, a field or manifest section is not recognized, a value is invalid, or both a session preference (`name`, `keep_warm`, `resume_on_topoff`) and `manifest_yaml` are set. An empty `name`, a `name` with characters that aren't allowed, and a `name` in the form of a UUID also return `400`. A top-level `model` section (set the model in `env` instead), `permissions: null`, and `skills: null` also return `400`, as do a malformed model name and a `skills` list that isn't valid (for example, a duplicate or badly formed skill name, a missing `description` or `instructions`, more than 32 skills, or more than 512 KiB of skills in total). A URL-bound secret moved to a new host or path, or to `scheme: raw`, without `value` returns `400`. An OAuth secret switched to a connection you can't use also returns `400`: no connection has that `actor`, or the connection is pending, expired, revoked, or another team member's. So does an OAuth connection switch that leaves out `provider` or `actor`.",
             "headers": {
               "ratelimit-limit": {
                 "$ref": "#/components/headers/ratelimit-limit"
@@ -10984,7 +10984,7 @@
             "$ref": "#/components/responses/unauthorized"
           },
           "403": {
-            "description": "You don't have access to this session, or session settings updates are not enabled for your team (`manifest_yaml` only). A URL-bound secret or `egress` change also returns `403` when URL-bound secret and egress updates are not enabled for your team, a manifest with a `permissions` section returns `403` when permission updates are not enabled for your team, a manifest with a `skills` section returns `403` when skills updates are not enabled for your team, and an OAuth connection switch returns `403` when switching OAuth connections is not enabled for your team.",
+            "description": "You don't have access to this session, or session settings updates are not enabled for your team (`manifest_yaml`, `name`, and `keep_warm`; `resume_on_topoff` is always allowed). A request with `name` or `keep_warm` from a team that isn't enabled returns `403` whether or not the session exists. A URL-bound secret or `egress` change also returns `403` when URL-bound secret and egress updates are not enabled for your team, a manifest with a `permissions` section returns `403` when permission updates are not enabled for your team, a manifest with a `skills` section returns `403` when skills updates are not enabled for your team, and an OAuth connection switch returns `403` when switching OAuth connections is not enabled for your team.",
             "headers": {
               "ratelimit-limit": {
                 "$ref": "#/components/headers/ratelimit-limit"
@@ -11008,7 +11008,7 @@
             "$ref": "#/components/responses/not_found"
           },
           "409": {
-            "description": "The session can't be updated right now. For example, it is still provisioning, already updating, running an agent turn, waiting on an approval, paused for zero balance, or destroyed, or its agent runtime doesn't support the change (including an `egress` change on a session that doesn't support egress updates, and a custom MCP server change on a session whose `mutability.custom_tools` is `false`). After a rollback or fork, a URL-bound secret that was moved off its agent config's URL also returns `409` until you send its value again. For a `permissions` change the agent can't apply, the message names the unsupported changes and ends with `(update_unsupported)`; nothing is applied, so remove them and send the update again. A session created before live permissions updates were released can't change `permissions`; create a new session. A session forked from a checkpoint whose agent still reaches Action Gateway through its parent session can't take an update involving `do.actions` tools, including an OAuth connection switch on a session that has them; the message ends with `(fork_update_unsupported)`, and you need a new session. A manifest with a `skills` section on an agent that can't take skills while it runs, or on a session created before live updates were available, also returns `409` and ends with `(update_unsupported)`, even if the list matches the session's skills. The error message gives the reason.",
+            "description": "The session can't be updated right now. For example, it is still provisioning, already updating, running an agent turn, waiting on an approval, paused for zero balance, or destroyed. A `name` that another live session of your team already has returns `409`, as does `keep_warm` set to `true` on a session that has `idle_timeout_seconds`. A session settings update also returns `409` when its agent runtime doesn't support the change (including an `egress` change on a session that doesn't support egress updates, and a custom MCP server change on a session whose `mutability.custom_tools` is `false`). After a rollback or fork, a URL-bound secret that was moved off its agent config's URL also returns `409` until you send its value again. For a `permissions` change the agent can't apply, the message names the unsupported changes and ends with `(update_unsupported)`; nothing is applied, so remove them and send the update again. A session created before live permissions updates were released can't change `permissions`; create a new session. A session forked from a checkpoint whose agent still reaches Action Gateway through its parent session can't take an update involving `do.actions` tools, including an OAuth connection switch on a session that has them; the message ends with `(fork_update_unsupported)`, and you need a new session. A manifest with a `skills` section on an agent that can't take skills while it runs, or on a session created before live updates were available, also returns `409` and ends with `(update_unsupported)`, even if the list matches the session's skills. The error message gives the reason.",
             "headers": {
               "ratelimit-limit": {
                 "$ref": "#/components/headers/ratelimit-limit"
@@ -11127,6 +11127,11 @@
             "lang": "bash",
             "source": "curl -X PATCH \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"manifest_yaml\":\"tools:\\n  - do.actions:\\n      tools: [toolbelt:read-only@1]\\n\"}' \\\n  \"https://api.digitalocean.com/v2/harness-runtime/sessions/{session_id}\"",
             "label": "cURL"
+          },
+          {
+            "lang": "bash",
+            "source": "curl -X PATCH \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"name\":\"my-refactor-session\",\"keep_warm\":false}' \\\n  \"https://api.digitalocean.com/v2/harness-runtime/sessions/{session_id}\"",
+            "label": "cURL (preferences)"
           },
           {
             "lang": "bash",
@@ -51269,6 +51274,135 @@
         ]
       }
     },
+    "/v2/sandboxes/{sandbox_id}/ingress": {
+      "get": {
+        "operationId": "sandboxes_get_ingress",
+        "summary": "Retrieve a Sandbox Preview URL",
+        "description": "Retrieve the HTTPS preview URL for one port of a running sandbox, publishing\nit on the first call. The port must be one of the sandbox's `ingress_ports`:\nthe ones the create request named, or the default preview ports (8642, 8080,\n9090, 8000, or 9000) when it named none. Bind your service to that port on\n`0.0.0.0`. Every call for the same port returns the same URL. Poll until\n`state` is `INGRESS_URL_STATE_READY`; there is no failed state. Requests to\nthe URL must carry a DigitalOcean token with access to the sandbox as a\nBearer header; it is not an anonymous link. The app must listen on `0.0.0.0`\nand speak HTTP/1.1 (WebSocket upgrades work). Pausing the sandbox suspends\nthe URL: requests answer `403` and do not resume the sandbox. Resuming it\nserves the same URL again.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/ingress_port"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/sandbox_ingress_url"
+          },
+          "400": {
+            "description": "`port` is missing, outside 1024–65535, or not one of the sandbox's `ingress_ports`.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error-2"
+                },
+                "example": {
+                  "id": "invalid_argument",
+                  "message": "port 3001 is not one of the sandbox's ingress_ports",
+                  "request_id": "4851a473-1621-42ea-b2f9-5071c0ea8414"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "description": "The caller does not have the required permission, or preview URLs are not enabled for the team.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error-2"
+                },
+                "example": {
+                  "id": "forbidden",
+                  "message": "preview urls are not enabled for your team",
+                  "request_id": "4851a473-1621-42ea-b2f9-5071c0ea8414"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "description": "The sandbox is not running, it is locked, it was created before preview ports were reserved, or preview URLs are not supported where it runs.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error-2"
+                },
+                "example": {
+                  "id": "conflict",
+                  "message": "sandbox is not running",
+                  "request_id": "4851a473-1621-42ea-b2f9-5071c0ea8414"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/ingress?port=8080\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:read"
+            ]
+          }
+        ]
+      }
+    },
     "/v2/sandboxes/{sandbox_id}/pause": {
       "post": {
         "operationId": "sandboxes_post_pause",
@@ -76636,6 +76770,20 @@
         },
         "example": "01a0ef1a-d873-793d-ae6a-5dd6239be62a"
       },
+      "ingress_port": {
+        "in": "query",
+        "name": "port",
+        "required": true,
+        "description": "The sandbox port to publish. Must be one of the sandbox's `ingress_ports`.",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1024,
+          "maximum": 65535,
+          "example": 8080
+        },
+        "example": 8080
+      },
       "pid": {
         "in": "path",
         "name": "pid",
@@ -84861,7 +85009,7 @@
           },
           "name": {
             "type": "string",
-            "description": "User-assignable display name, unique per team among non-terminal sessions. Usable in place of session_id by clients (doctl / Console resolve it to the id via the ListSessions ?name= filter; the {session_id} path stays UUID-only). Supplied via the environment-spec metadata.name, or auto-generated (\"session-<agent-type>-<date-time>\") when omitted.",
+            "description": "User-assignable display name, unique per team among non-terminal sessions. Usable in place of session_id by clients (doctl / Console resolve it to the id via the ListSessions ?name= filter; the {session_id} path stays UUID-only). Supplied via the environment-spec metadata.name, or auto-generated (\"session-<agent-type>-<date-time>\") when omitted. Can be changed later with PATCH /v2/harness-runtime/sessions/{session_id}, after which the old name no longer resolves.",
             "example": "demo-agent"
           },
           "parent_session_id": {
@@ -84904,12 +85052,12 @@
           },
           "keep_warm": {
             "type": "boolean",
-            "description": "Session is exempt from idle auto-pause (manifest keep_warm, or the agent-kind default: hermes sessions keep warm). It still accepts a manual pause. Omitted when false.",
+            "description": "Session is exempt from idle auto-pause (manifest keep_warm, or the agent-kind default: hermes sessions keep warm). It still accepts a manual pause. Can be turned on or off later with PATCH /v2/harness-runtime/sessions/{session_id}. Omitted when false.",
             "example": false
           },
           "resume_on_topoff": {
             "type": "boolean",
-            "description": "Session consents to being resumed automatically when the team's prepayment balance is restored after a low-balance pause. Defaults to false at create time; may be toggled later via PATCH /v2/harness-runtime/sessions/{session_id} (resume_on_topoff only). Only a session paused with reason low_balance whose latest run did not complete is ever resumed automatically - a session the customer paused themselves, or one that idled out, stays paused regardless. Not an environment-spec field, and forks do not inherit it. Omitted when false.",
+            "description": "Session consents to being resumed automatically when the team's prepayment balance is restored after a low-balance pause. Defaults to false at create time; may be toggled later via PATCH /v2/harness-runtime/sessions/{session_id}. Only a session paused with reason low_balance whose latest run did not complete is ever resumed automatically - a session the customer paused themselves, or one that idled out, stays paused regardless. Not an environment-spec field, and forks do not inherit it. Omitted when false.",
             "example": false
           },
           "pause_reason": {
@@ -85278,6 +85426,18 @@
           "resume_on_topoff": {
             "type": "boolean",
             "description": "Whether this session resumes automatically after it is paused for low balance and your team's prepaid balance is topped up. Applies to this session only. Can't be combined with `manifest_yaml`.",
+            "example": false
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "A new name for the session. Use 1 to 64 letters, digits, `-`, `.`, and `_`, starting and ending with a letter or a digit, and not in the form of a UUID (`400` otherwise). The name must be unique among your team's live sessions (`409` otherwise), and it can't be emptied. You can rename a session in any state except destroyed, failed, or being destroyed. The new name takes effect at once, so `GET /v2/harness-runtime/sessions?name=` finds the session under the new name only. The agent config the session was created from keeps its own name. Renaming must be enabled for your team (`403` otherwise). Can't be combined with `manifest_yaml`.",
+            "example": "my-refactor-session"
+          },
+          "keep_warm": {
+            "type": "boolean",
+            "description": "Whether the session is exempt from idle auto-pause, replacing the value set when the session was created. Setting it to `true` doesn't resume a paused session and doesn't stop a pause that is already running; setting it to `false` starts a full idle timeout from the time of the request, and a running agent turn still defers the pause. Returns `409` when the session has `idle_timeout_seconds` set. A fork of the session inherits the current value. Changing `keep_warm` must be enabled for your team (`403` otherwise). Can't be combined with `manifest_yaml`.",
             "example": false
           },
           "manifest_yaml": {
@@ -108742,7 +108902,7 @@
           },
           "restore_from_snapshot_id": {
             "type": "string",
-            "description": "Start the sandbox from a `COMPLETE` snapshot of your team (see the sandbox snapshot endpoints). The sandbox resumes the captured memory and boot disk. `size_slug` must match the snapshot's source sandbox. `env_vars` must be empty: the snapshot keeps its environment.",
+            "description": "Start the sandbox from a `COMPLETE` snapshot of your team (see the sandbox snapshot endpoints). The sandbox resumes the captured memory and boot disk. `template` and `size_slug` must match the snapshot's source sandbox. `env_vars` must be empty: the snapshot keeps its environment.",
             "example": "0192d8f5-3c1e-7b4a-9d2e-5a6f7c8b9e10"
           },
           "network": {
@@ -108752,6 +108912,21 @@
             "type": "string",
             "description": "The ID of a persistent workspace to attach to the sandbox. The workspace must be `WORKSPACE_STATE_AVAILABLE`. Create one with `POST /v2/sandboxes/workspaces`.",
             "example": "44444444-5555-4666-8777-888888888888"
+          },
+          "ingress_ports": {
+            "type": "array",
+            "description": "Optional. Guest ports the sandbox may publish as preview URLs (see `GET /v2/sandboxes/{sandbox_id}/ingress`). Empty or omitted takes the default preview ports (8642, 8080, 9090, 8000, 9000); a non-empty list replaces them. At most 5, each 1024–65535, no duplicates. Ports the platform uses inside the sandbox (4317, 4318, 8443, 9100, 9101, 9119, 18000, 49983, 50051) are refused. Fixed for the life of the sandbox. The `openhands` template publishes none.",
+            "maxItems": 5,
+            "items": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1024,
+              "maximum": 65535
+            },
+            "example": [
+              8080,
+              3000
+            ]
           }
         }
       },
@@ -109129,6 +109304,58 @@
             "readOnly": true,
             "description": "How long the snapshot is kept. Unset when the platform default applies.",
             "example": "168h"
+          }
+        }
+      },
+      "ingress_url_state-2": {
+        "type": "string",
+        "description": "The publish state of a preview URL. There is no failed state: the platform retries until the URL is ready.\n- `INGRESS_URL_STATE_PENDING`: The URL is being published and does not serve\n  requests yet.\n- `INGRESS_URL_STATE_READY`: The URL serves requests.",
+        "enum": [
+          "INGRESS_URL_STATE_UNSPECIFIED",
+          "INGRESS_URL_STATE_PENDING",
+          "INGRESS_URL_STATE_READY"
+        ],
+        "default": "INGRESS_URL_STATE_UNSPECIFIED",
+        "example": "INGRESS_URL_STATE_READY"
+      },
+      "sandbox_ingress_url": {
+        "type": "object",
+        "description": "An HTTPS preview URL for one port of a sandbox.",
+        "properties": {
+          "ingress_url_id": {
+            "type": "string",
+            "description": "The ID of the preview URL.",
+            "readOnly": true,
+            "example": "3f2a1b0c-9d8e-7f6a-5b4c-3d2e1f0a9b8c"
+          },
+          "sandbox_id": {
+            "type": "string",
+            "description": "The ID of the sandbox the URL routes to.",
+            "readOnly": true,
+            "example": "01a0ef1a-d873-793d-ae6a-5dd6239be62a"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The sandbox port the URL routes to.",
+            "readOnly": true,
+            "example": 8080
+          },
+          "url": {
+            "type": "string",
+            "description": "The URL, for example `https://0192f3a4-7b3c-7def-8234-567890abcdef.nyc3.sandbox.ondigitalocean.com`.",
+            "readOnly": true,
+            "example": "https://0192f3a4-7b3c-7def-8234-567890abcdef.nyc3.sandbox.ondigitalocean.com"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ingress_url_state-2"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time the URL was created.",
+            "readOnly": true,
+            "example": "2026-12-07T12:00:00Z"
           }
         }
       },
@@ -143218,6 +143445,46 @@
                     "state": "SANDBOX_STATE_RUNNING",
                     "size_slug": "s-1vcpu-2gb",
                     "created_at": "2026-11-20T12:00:00Z"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "sandbox_ingress_url": {
+        "description": "A successful response.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ingress_url": {
+                  "$ref": "#/components/schemas/sandbox_ingress_url"
+                }
+              }
+            },
+            "examples": {
+              "Ready Preview URL": {
+                "value": {
+                  "ingress_url": {
+                    "ingress_url_id": "3f2a1b0c-9d8e-7f6a-5b4c-3d2e1f0a9b8c",
+                    "sandbox_id": "01a0ef1a-d873-793d-ae6a-5dd6239be62a",
+                    "port": 8080,
+                    "url": "https://0192f3a4-7b3c-7def-8234-567890abcdef.nyc3.sandbox.ondigitalocean.com",
+                    "state": "INGRESS_URL_STATE_READY",
+                    "created_at": "2026-12-07T12:00:00Z"
                   }
                 }
               }
