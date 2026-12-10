@@ -17904,7 +17904,7 @@
       "post": {
         "operationId": "harness_post_trigger_webhook",
         "summary": "ReceiveTriggerWebhook accepts a signed delivery from an external system.",
-        "description": "The one public, un-team-authenticated endpoint. There is NO DO bearer token: the caller is the\ncustomer's external system. Authentication is the per-trigger HMAC secret, verified on every\ndelivery; edge rate-limiting is mandatory.\n\nThe request body is the provider's RAW body, forwarded verbatim (the HMAC is computed over the exact\nbytes received); Content-Type is provider-defined and passed through. The signature header depends on\nthe trigger's provider:\n  - github: `X-Hub-Signature-256: sha256=<hex>` (HMAC-SHA256 of the raw body)\n  - gitlab: `X-Gitlab-Token: <token>` (plaintext token equality; GitLab does not sign)\n  - custom: `X-DigitalOcean-Signature: t=<unix>,v1=<hex>` (HMAC-SHA256 of `{unix}.{raw body}`;\n    `do-signature` is also accepted as a transitional alias)\n\nOn success (including a provider retry that dedupes to an existing firing) it returns 202 with the\nexecution_id. A delivery to a paused trigger returns 202 with no body and queues nothing (deliberately\nnot 409, so providers do not auto-disable the webhook after repeated non-2xx).\n\nBoth `/v2/agents/triggers/{trigger_id}/webhook` and\n`/v2/harness-runtime/triggers/{trigger_id}/webhook` are accepted and keep working\nindefinitely. Paste the `webhook_url` returned on the trigger into the external system\nunchanged.",
+        "description": "The one public, un-team-authenticated endpoint. There is NO DO bearer token: the caller is the\ncustomer's external system. Authentication is the per-trigger HMAC secret, verified on every\ndelivery; edge rate-limiting is mandatory.\n\nThe request body is the provider's RAW body, forwarded verbatim (the HMAC is computed over the exact\nbytes received); Content-Type is provider-defined and passed through. The signature header depends on\nthe trigger's provider:\n  - github: `X-Hub-Signature-256: sha256=<hex>` (HMAC-SHA256 of the raw body)\n  - gitlab: `X-Gitlab-Token: <token>` (plaintext token equality; GitLab does not sign)\n  - custom: `X-DigitalOcean-Signature: t=<unix>,v1=<hex>` (HMAC-SHA256 of `{unix}.{raw body}`;\n    `do-signature` is also accepted as a transitional alias)\n\nA custom delivery signed more than 3 minutes before it arrives is refused with 401, so sign each\nrequest when you send it and keep the sender's clock in sync. A custom sender sends no delivery id, so\nthe platform identifies a delivery by its body: a delivery with the same body as an earlier delivery to\nthe trigger returns the original execution_id and does not run again, for as long as the earlier\ndelivery is retained. This covers a replay within the 3-minute window and a retry that is signed again.\nIt also applies when the first run failed: resending the same body does not retry it. To make two\ndeliveries with the same content each run, include a unique ID in the payload.\n\nOn success (including a provider retry that dedupes to an existing firing) it returns 202 with the\nexecution_id. A delivery to a paused trigger returns 202 with no body and queues nothing (deliberately\nnot 409, so providers do not auto-disable the webhook after repeated non-2xx).\n\nBoth `/v2/agents/triggers/{trigger_id}/webhook` and\n`/v2/harness-runtime/triggers/{trigger_id}/webhook` are accepted and keep working\nindefinitely. Paste the `webhook_url` returned on the trigger into the external system\nunchanged.",
         "tags": [
           "Harness Runtime"
         ],
@@ -17977,7 +17977,7 @@
             }
           },
           "401": {
-            "description": "Signature/token verification failed.",
+            "description": "Signature/token verification failed, or a custom delivery was signed more than 3 minutes before it arrived.",
             "headers": {
               "ratelimit-limit": {
                 "$ref": "#/components/headers/ratelimit-limit"
@@ -18013,7 +18013,7 @@
         "x-codeSamples": [
           {
             "lang": "bash",
-            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"X-DigitalOcean-Signature: t=1700000000,v1=<hmac-sha256-hex>\" \\\n  -d '{\"event\":\"push\",\"ref\":\"refs/heads/main\"}' \\\n  \"https://api.digitalocean.com/v2/harness-runtime/triggers/{trigger_id}/webhook\"",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"X-DigitalOcean-Signature: t=<current-unix-time>,v1=<hmac-sha256-hex>\" \\\n  -d '{\"event\":\"push\",\"ref\":\"refs/heads/main\"}' \\\n  \"https://api.digitalocean.com/v2/harness-runtime/triggers/{trigger_id}/webhook\"",
             "label": "cURL"
           }
         ],
@@ -19323,7 +19323,7 @@
       "get": {
         "operationId": "apps_list_deployments",
         "summary": "List App Deployments",
-        "description": "List all deployments of an app.",
+        "description": "List deployments of an app. Only the most recent 2,000 deployments are listable; pages beyond that depth return an empty result.",
         "tags": [
           "Apps"
         ],
@@ -44315,6 +44315,9 @@
           "401": {
             "$ref": "#/components/responses/unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/not_found"
           },
@@ -44370,6 +44373,9 @@
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
           },
           "404": {
             "$ref": "#/components/responses/not_found"
@@ -44483,6 +44489,9 @@
           "401": {
             "$ref": "#/components/responses/unauthorized"
           },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/not_found"
           },
@@ -44530,6 +44539,9 @@
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
           },
           "404": {
             "$ref": "#/components/responses/not_found"
@@ -49017,6 +49029,58 @@
         ]
       }
     },
+    "/v2/reports/droplet_pending_reclaim": {
+      "get": {
+        "operationId": "droplets_list_pendingReclaim",
+        "summary": "List All Droplets Pending Reclaim",
+        "description": "To retrieve a list of all spot Droplets that are pending reclaim, send a GET\nrequest to `/v2/reports/droplet_pending_reclaim`.\n\nThe results will be returned as a JSON object with a key of `pending_reclaim`.\nThis will be set to an array of objects, each of which contains the ID of a\nspot Droplet that is pending reclaim and the estimated time at which the\nreclaim is expected to occur. An empty array indicates that none of the spot\nDroplets associated with your account are pending reclaim.\n",
+        "tags": [
+          "Droplets"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/parameters_per_page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/droplet_pending_reclaim"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/reports/droplet_pending_reclaim?per_page=20&page=1\""
+          },
+          {
+            "lang": "Python",
+            "source": "import os\nfrom pydo import Client\n\nclient = Client(token=os.environ.get(\"DIGITALOCEAN_TOKEN\"))\n\nresp = client.droplets.list_pending_reclaim()"
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "droplet:read"
+            ]
+          }
+        ]
+      }
+    },
     "/v2/reserved_ips": {
       "get": {
         "operationId": "reservedIPs_list",
@@ -50198,7 +50262,7 @@
       "post": {
         "operationId": "sandboxes_create",
         "summary": "Create a Sandbox",
-        "description": "Create a sandbox from a template. A successful create responds `201 Created`,\nwith `Location` set to the new sandbox.\n\nTo make retries safe, send an `Idempotency-Key`. Within 24 hours, a retry\nwith the same key and body returns the sandbox the first request created,\nwith the same `201`. If that sandbox was deleted or failed, the retry creates\na new one.\n",
+        "description": "Create a sandbox from a template. A successful create responds `201 Created`,\nwith `Location` set to the new sandbox.\n\nOptional `mounts` attach Spaces/S3 FUSE mounts after boot and before the\ncreate call returns (cap 8).\n\nTo make retries safe, send an `Idempotency-Key`. Within 24 hours, a retry\nwith the same key and body returns the sandbox the first request created,\nwith the same `201`. If that sandbox was deleted or failed, the retry creates\na new one.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -50218,8 +50282,26 @@
                 "Create Sandbox": {
                   "value": {
                     "template": "base",
-                    "size_slug": "s-1vcpu-2gb",
+                    "size_slug": "mars-2vcpu-4gb",
                     "allow_internet_access": true
+                  }
+                },
+                "Create Sandbox with S3 FUSE Mounts": {
+                  "value": {
+                    "template": "base",
+                    "size_slug": "mars-2vcpu-4gb",
+                    "allow_internet_access": true,
+                    "mounts": [
+                      {
+                        "path": "/workspace/data",
+                        "bucket": "my-bucket",
+                        "endpoint": "https://nyc3.digitaloceanspaces.com",
+                        "access_key": "DO00EXAMPLEKEY",
+                        "secret_key": "example-secret-key",
+                        "prefix": "data/2026",
+                        "read_only": true
+                      }
+                    ]
                   }
                 }
               }
@@ -50303,6 +50385,10 @@
           {
             "lang": "cURL",
             "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -H \"Idempotency-Key: 7f9c2ba4-e88f-4c2a-9d1e-0b6a1f3c5d21\" \\\n  -d '{\"template\":\"base\",\"size_slug\":\"s-1vcpu-2gb\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes\""
+          },
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\n    \"template\": \"base\",\n    \"size_slug\": \"mars-2vcpu-4gb\",\n    \"mounts\": [\n      {\n        \"path\": \"/workspace/data\",\n        \"bucket\": \"my-bucket\",\n        \"endpoint\": \"https://nyc3.digitaloceanspaces.com\",\n        \"access_key\": \"DO00EXAMPLEKEY\",\n        \"secret_key\": \"example-secret-key\",\n        \"prefix\": \"data/2026\",\n        \"read_only\": true\n      }\n    ]\n  }' \\\n  \"https://api.digitalocean.com/v2/sandboxes\""
           }
         ],
         "security": [
@@ -51995,13 +52081,16 @@
       "post": {
         "operationId": "sandboxes_create_command",
         "summary": "Start a Sandbox Command",
-        "description": "Start a command and return its `pid`. The process keeps running after this\ncall returns. Use the attach stream to read output.\n",
+        "description": "Start a command and return its `pid`. By default the process keeps running\nafter this call returns; use the attach stream to read output.\n\nPass `wait=true` to block until the process exits. The response then also\nincludes `stdout`, `stderr`, `exit_code`, and truncation / timeout flags.\nEach stream is capped at 1 MiB and encoded as base64 over HTTP JSON.\n",
         "tags": [
           "Sandboxes"
         ],
         "parameters": [
           {
             "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/wait"
           }
         ],
         "requestBody": {
@@ -52020,6 +52109,17 @@
                       "echo hello"
                     ],
                     "cwd": "/workspace"
+                  }
+                },
+                "Start And Wait": {
+                  "value": {
+                    "cmd": "bash",
+                    "args": [
+                      "-lc",
+                      "echo hello"
+                    ],
+                    "cwd": "/workspace",
+                    "timeout_seconds": "30"
                   }
                 }
               }
@@ -52055,7 +52155,7 @@
         "x-codeSamples": [
           {
             "lang": "cURL",
-            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"cmd\":\"bash\",\"args\":[\"-lc\",\"echo hello\"],\"cwd\":\"/workspace\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/commands\""
+            "source": "# Async start (default): returns pid; process keeps running.\ncurl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"cmd\":\"bash\",\"args\":[\"-lc\",\"echo hello\"],\"cwd\":\"/workspace\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/commands\"\n\n# Block until exit: also returns stdout/stderr/exit_code.\ncurl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"cmd\":\"bash\",\"args\":[\"-lc\",\"echo hello\"],\"cwd\":\"/workspace\",\"timeout_seconds\":\"30\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/commands?wait=true\""
           }
         ],
         "security": [
@@ -52507,27 +52607,38 @@
       }
     },
     "/v2/sandboxes/{sandbox_id}/files/download": {
-      "get": {
-        "operationId": "sandboxes_get_files_download",
-        "summary": "Download a File",
-        "description": "Stream a file from the sandbox, or a directory as a tar archive when\n`as_archive` is set, up to 50 MiB. The `path` query parameter is required.\n\nThe body is the payload followed by a 73-byte integrity footer: `DOWSSHA1`\n(8 bytes), the 64-character lowercase hex SHA-256 of the payload, and a\nnewline. Strip the footer before you save the payload. Concurrent direct\ntransfers are limited; over the limit the request answers `503`.\n",
+      "post": {
+        "operationId": "sandboxes_post_files_download",
+        "summary": "Start a File Download",
+        "description": "Start a staged download of a file, or of a directory as a tar archive when\n`as_archive` is set, up to 50 GiB. The response is 202 and the file is\nexported out of the sandbox in the background.\n\nPoll Retrieve a File Download until `status` is `completed`; the response\nthen carries `download_url` for fetching the bytes directly. A paused sandbox\nresumes when the export starts. A sandbox runs a limited number of transfers\nat once; over the limit the request answers 429.\n",
         "tags": [
           "Sandboxes"
         ],
         "parameters": [
           {
             "$ref": "#/components/parameters/sandbox_id"
-          },
-          {
-            "$ref": "#/components/parameters/parameters_file_path"
-          },
-          {
-            "$ref": "#/components/parameters/as_archive"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/file_download"
+              },
+              "examples": {
+                "Start Download": {
+                  "value": {
+                    "path": "/workspace/data/big.bin"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "200": {
-            "$ref": "#/components/responses/file_content-2"
+          "202": {
+            "$ref": "#/components/responses/file_download_started"
           },
           "400": {
             "$ref": "#/components/responses/errors_bad_request-2"
@@ -52542,10 +52653,7 @@
             "$ref": "#/components/responses/errors_not_found-2"
           },
           "409": {
-            "$ref": "#/components/responses/errors_conflict-2"
-          },
-          "413": {
-            "$ref": "#/components/responses/errors_payload_too_large-2"
+            "$ref": "#/components/responses/transfer_conflict"
           },
           "429": {
             "$ref": "#/components/responses/too_many_requests"
@@ -52563,13 +52671,141 @@
         "x-codeSamples": [
           {
             "lang": "cURL",
-            "source": "curl -X GET \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/download?path=/workspace/hello.txt\" \\\n  -o hello.txt"
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"path\":\"/workspace/data/big.bin\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/download\""
           }
         ],
         "security": [
           {
             "bearer_auth": [
               "sandbox:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/files/download/{transfer_id}": {
+      "get": {
+        "operationId": "sandboxes_get_files_download",
+        "summary": "Retrieve a File Download",
+        "description": "Return the state of a staged file download. While `status` is `pending` or\n`in_progress` the export is still running. When `status` is `completed`,\n`download_url` is a presigned `GET` URL valid until `expires_at`; retrieve the\ndownload again to mint a fresh URL. A failed download carries\n`error_message`.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/transfer_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/file_download_status"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/download/44444444-5555-4666-8777-888888888888\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/files/download/{transfer_id}/cancel": {
+      "post": {
+        "operationId": "sandboxes_post_files_download_cancel",
+        "summary": "Cancel a File Download",
+        "description": "Stop a download that is pending or in progress and discard what was staged. A\ndownload that already completed, failed or was canceled is left as it is:\n`aborted` is false and `status` is its current state, so canceling twice is\nsafe. The body is optional.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/transfer_id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/file_transfer_cancel"
+              },
+              "examples": {
+                "Cancel Download": {
+                  "value": {
+                    "reason": "no longer needed"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/file_download_canceled"
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/download/44444444-5555-4666-8777-888888888888/cancel\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:update"
             ]
           }
         ]
@@ -52984,40 +53220,37 @@
     "/v2/sandboxes/{sandbox_id}/files/upload": {
       "post": {
         "operationId": "sandboxes_post_files_upload",
-        "summary": "Upload a File",
-        "description": "Write the raw request body (`Content-Type: application/octet-stream`) to a\npath in the sandbox, up to 50 MiB.\n\nQuery parameters: `path` (required) is where to write the file; with\n`is_archive`, the directory to extract into. `is_archive` means the body is\na tar archive to extract at `path`.\n\nThe optional `X-Content-Sha256` request header carries the lowercase hex\nSHA-256 of the body; the sandbox checks it after the write. Concurrent\ndirect transfers are limited; over the limit the request answers `503`.\n",
+        "summary": "Start a File Upload",
+        "description": "Start a staged upload of a file, or of a tar archive when `is_archive` is\nset, up to 50 GiB. File bytes never pass through this API: send each part to\nits presigned URL with an HTTP `PUT`, then call Commit a File Upload.\n\nThe response is 201 with `transfer_id` and the `part_size` to use. Every part\nexcept the last must be exactly `part_size` bytes. When `size_bytes` needs at\nmost 1000 parts (up to 16 GiB at the default 16 MiB part size, or part 1 when\n`size_bytes` is 0 or omitted), `part_urls` is filled in so no separate Create\nUpload Part URLs call is needed. For larger files, or to refresh URLs after\n`expires_at`, call Create Upload Part URLs.\n\nWhen `size_bytes` or `sha256` is given, the commit and the copy into the\nsandbox check them. A sandbox runs a limited number of transfers at once;\nover the limit the request answers 429.\n",
         "tags": [
           "Sandboxes"
         ],
         "parameters": [
           {
             "$ref": "#/components/parameters/sandbox_id"
-          },
-          {
-            "$ref": "#/components/parameters/parameters_file_path"
-          },
-          {
-            "$ref": "#/components/parameters/is_archive"
-          },
-          {
-            "$ref": "#/components/parameters/x_content_sha256"
           }
         ],
         "requestBody": {
-          "description": "The raw file content, or a tar archive when `is_archive` is true.",
           "required": true,
           "content": {
-            "application/octet-stream": {
+            "application/json": {
               "schema": {
-                "type": "string",
-                "format": "binary"
+                "$ref": "#/components/schemas/file_upload"
+              },
+              "examples": {
+                "Start Upload": {
+                  "value": {
+                    "path": "/workspace/data/big.bin",
+                    "size_bytes": 33554432
+                  }
+                }
               }
             }
           }
         },
         "responses": {
-          "200": {
-            "$ref": "#/components/responses/file_uploaded"
+          "201": {
+            "$ref": "#/components/responses/file_upload_started"
           },
           "400": {
             "$ref": "#/components/responses/errors_bad_request-2"
@@ -53032,7 +53265,7 @@
             "$ref": "#/components/responses/errors_not_found-2"
           },
           "409": {
-            "$ref": "#/components/responses/errors_conflict-2"
+            "$ref": "#/components/responses/transfer_conflict"
           },
           "413": {
             "$ref": "#/components/responses/errors_payload_too_large-2"
@@ -53053,7 +53286,301 @@
         "x-codeSamples": [
           {
             "lang": "cURL",
-            "source": "curl -X POST \\\n  -H \"Content-Type: application/octet-stream\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  --data-binary @hello.txt \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/upload?path=/workspace/hello.txt\""
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"path\":\"/workspace/data/big.bin\",\"size_bytes\":33554432}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/upload\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:update"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/files/upload/{transfer_id}": {
+      "get": {
+        "operationId": "sandboxes_get_files_upload",
+        "summary": "Retrieve a File Upload",
+        "description": "Return the state of a staged file upload. While `status` is `pending` or\n`in_progress` the upload is still running. A completed upload reports\n`bytes_written` and `sha256`; a failed upload carries `error_message`.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/transfer_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/file_upload_status"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/upload/44444444-5555-4666-8777-888888888888\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/files/upload/{transfer_id}/cancel": {
+      "post": {
+        "operationId": "sandboxes_post_files_upload_cancel",
+        "summary": "Cancel a File Upload",
+        "description": "Stop an upload that is pending or in progress and discard what was staged. An\nupload that already completed, failed or was canceled is left as it is:\n`aborted` is false and `status` is its current state, so canceling twice is\nsafe. The body is optional.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/transfer_id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/file_transfer_cancel"
+              },
+              "examples": {
+                "Cancel Upload": {
+                  "value": {
+                    "reason": "no longer needed"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/file_upload_canceled"
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/upload/44444444-5555-4666-8777-888888888888/cancel\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:update"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/files/upload/{transfer_id}/commit": {
+      "post": {
+        "operationId": "sandboxes_post_files_upload_commit",
+        "summary": "Commit a File Upload",
+        "description": "Finish an upload after every part has been sent to storage. The parts are\njoined, then copied into the sandbox in the background: the response is 202.\nPoll Retrieve a File Upload until `status` is `completed` or `failed`.\n\nThe optional `sha256` is the lowercase hex SHA-256 of the whole file. If it\nwas also given when the upload was started, the two must match. Retrying an\naccepted commit is safe.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/transfer_id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/file_upload_commit"
+              },
+              "examples": {
+                "Commit Upload": {
+                  "value": {
+                    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/file_upload_committed"
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/transfer_conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/errors_payload_too_large-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/errors_service_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"sha256\":\"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/upload/44444444-5555-4666-8777-888888888888/commit\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:update"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/files/upload/{transfer_id}/part-upload-urls": {
+      "post": {
+        "operationId": "sandboxes_post_files_upload_part_upload_urls",
+        "summary": "Create Upload Part URLs",
+        "description": "Mint presigned `PUT` URLs for the parts of a pending upload. Request up to\n1000 part numbers at once; part numbers start at 1 and go up to 10000. All\nURLs in one response share `expires_at`; request fresh URLs for unsent parts\nif it expires.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/transfer_id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/file_upload_part_urls"
+              },
+              "examples": {
+                "Part URLs": {
+                  "value": {
+                    "part_numbers": [
+                      1,
+                      2
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/file_upload_part_urls_created"
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/transfer_conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/errors_service_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"part_numbers\":[1,2]}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/upload/44444444-5555-4666-8777-888888888888/part-upload-urls\""
           }
         ],
         "security": [
@@ -76818,6 +77345,16 @@
         },
         "example": 8080
       },
+      "wait": {
+        "in": "query",
+        "name": "wait",
+        "required": false,
+        "description": "When true, block until the process exits and fill `stdout`, `stderr`, and `exit_code` in the response. Example: `POST /v2/sandboxes/{id}/commands?wait=true`.",
+        "schema": {
+          "type": "boolean"
+        },
+        "example": false
+      },
       "pid": {
         "in": "path",
         "name": "pid",
@@ -76839,6 +77376,16 @@
         },
         "example": "01a0ef1a-d873-793d-ae6a-5dd6239be62a"
       },
+      "transfer_id": {
+        "in": "path",
+        "name": "transfer_id",
+        "description": "The ID of the file upload or download, from the call that started it.",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "44444444-5555-4666-8777-888888888888"
+      },
       "parameters_file_path": {
         "in": "query",
         "name": "path",
@@ -76848,16 +77395,6 @@
           "type": "string"
         },
         "example": "/workspace/hello.txt"
-      },
-      "as_archive": {
-        "in": "query",
-        "name": "as_archive",
-        "required": false,
-        "description": "When true, send the path as a tar archive. Required to download a directory.",
-        "schema": {
-          "type": "boolean"
-        },
-        "example": false
       },
       "list_depth": {
         "in": "query",
@@ -76869,26 +77406,6 @@
           "format": "int64"
         },
         "example": 1
-      },
-      "is_archive": {
-        "in": "query",
-        "name": "is_archive",
-        "required": false,
-        "description": "When true, the request body is a tar archive to extract at `path`.",
-        "schema": {
-          "type": "boolean"
-        },
-        "example": false
-      },
-      "x_content_sha256": {
-        "in": "header",
-        "name": "X-Content-Sha256",
-        "required": false,
-        "description": "Lowercase hex SHA-256 of the upload body. The sandbox checks it after the write.",
-        "schema": {
-          "type": "string"
-        },
-        "example": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       },
       "scan_id": {
         "in": "path",
@@ -106368,88 +106885,6 @@
         "example": "do:droplet:13457723",
         "description": "The uniform resource name (URN) for the resource in the format do:resource_type:resource_id."
       },
-      "opensearch_config": {
-        "type": "object",
-        "required": [
-          "endpoint"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "A unique identifier for a configuration.",
-            "example": "41078d41-165c-4cff-9f0a-19536e3e3d49"
-          },
-          "credentials": {
-            "type": "object",
-            "description": "Credentials for an OpenSearch cluster user. Optional if `cluster_uuid` is passed.",
-            "properties": {
-              "username": {
-                "type": "string",
-                "example": "username"
-              },
-              "password": {
-                "type": "string",
-                "example": "password"
-              }
-            }
-          },
-          "endpoint": {
-            "type": "string",
-            "example": "example.com",
-            "description": "host of the OpenSearch cluster"
-          },
-          "cluster_uuid": {
-            "type": "string",
-            "example": "85148069-7e35-4999-80bd-6fa1637ca385",
-            "description": "A unique identifier for a managed OpenSearch cluster."
-          },
-          "cluster_name": {
-            "type": "string",
-            "example": "managed_dbaas_cluster",
-            "description": "Name of a managed OpenSearch cluster."
-          },
-          "index_name": {
-            "type": "string",
-            "description": "OpenSearch index to send logs to.",
-            "example": "logs"
-          },
-          "retention_days": {
-            "type": "integer",
-            "description": "Number of days to retain logs in OpenSearch (default: 14)",
-            "example": 14
-          }
-        }
-      },
-      "destination": {
-        "type": "object",
-        "required": [
-          "config"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "A unique identifier for a destination.",
-            "example": "01f30bfa-319a-4769-ba95-9d43971fb514"
-          },
-          "name": {
-            "type": "string",
-            "description": "destination name",
-            "example": "managed_opensearch_cluster"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "opensearch_dbaas",
-              "opensearch_ext"
-            ],
-            "description": "The destination type. `opensearch_dbaas` for a DigitalOcean managed OpenSearch\ncluster or `opensearch_ext` for an externally managed one.\n",
-            "example": "opensearch_dbaas"
-          },
-          "config": {
-            "$ref": "#/components/schemas/opensearch_config"
-          }
-        }
-      },
       "sink_resource": {
         "type": "object",
         "required": [
@@ -106472,11 +106907,16 @@
       "sinks_response": {
         "type": "object",
         "required": [
-          "urn"
+          "id"
         ],
         "properties": {
+          "id": {
+            "type": "string",
+            "description": "A unique identifier for a sink.",
+            "example": "f945d774-86e8-4dc8-8f60-cfc76dd3d098"
+          },
           "destination": {
-            "$ref": "#/components/schemas/destination"
+            "$ref": "#/components/schemas/destination_omit_credentials"
           },
           "resources": {
             "type": "array",
@@ -108382,6 +108822,26 @@
           }
         }
       },
+      "droplet_pending_reclaim": {
+        "type": "object",
+        "properties": {
+          "droplet_id": {
+            "type": "integer",
+            "example": 627465820,
+            "description": "The unique identifier of the spot Droplet that is pending reclaim."
+          },
+          "estimated_reclaim_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-12-08T04:43:57Z",
+            "description": "A time value given in ISO8601 combined date and time format that represents the estimated time when the Droplet will be reclaimed. It may be reclaimed later than estimated."
+          }
+        },
+        "required": [
+          "droplet_id",
+          "estimated_reclaim_at"
+        ]
+      },
       "reserved_ip": {
         "type": "object",
         "properties": {
@@ -108857,7 +109317,7 @@
             "type": "string",
             "readOnly": true,
             "description": "The size of the sandbox, as a size slug.",
-            "example": "s-1vcpu-2gb"
+            "example": "mars-2vcpu-4gb"
           },
           "created_at": {
             "type": "string",
@@ -108865,6 +109325,31 @@
             "readOnly": true,
             "description": "The time the sandbox was created, in ISO 8601 format.",
             "example": "2026-11-20T12:00:00Z"
+          },
+          "workspace_id": {
+            "type": "string",
+            "readOnly": true,
+            "description": "The persistent workspace attached to the sandbox, if any.",
+            "example": "44444444-5555-4666-8777-888888888888"
+          },
+          "restored_from_snapshot_id": {
+            "type": "string",
+            "readOnly": true,
+            "description": "The snapshot the sandbox was started from, if any.",
+            "example": "0192d8f5-3c1e-7b4a-9d2e-5a6f7c8b9e10"
+          },
+          "ingress_ports": {
+            "type": "array",
+            "readOnly": true,
+            "description": "Guest ports the sandbox may publish as preview URLs (see `GET /v2/sandboxes/{sandbox_id}/ingress`). Fixed at create. Empty when the sandbox publishes none (for example `openhands`) or when it was created before ports were recorded. Defaults when create named none: 8642, 8080, 9090, 8000, 9000.",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": [
+              8080,
+              8642
+            ]
           }
         }
       },
@@ -108930,6 +109415,47 @@
           }
         }
       },
+      "sandbox_mount": {
+        "type": "object",
+        "description": "One Spaces/S3 FUSE mount attached during create. The key pair is stored outside the sandbox and used to sign the mount's requests; it never enters the sandbox. Deleting the sandbox removes the stored pair. Bucket names with a dot are not supported, and mounts of the same bucket must use the same key pair. Paths must be plain absolute paths below `/workspace`. Cannot be combined with `restore_from_snapshot_id`.",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Absolute guest path the mount appears at (for example `/workspace/data`). Must be a plain path below `/workspace`; cannot be `/workspace` itself.",
+            "example": "/workspace/data"
+          },
+          "bucket": {
+            "type": "string",
+            "description": "Object-storage bucket name only (not a path or prefix).",
+            "example": "my-bucket"
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "Storage endpoint as an `https://` URL, for example `https://nyc3.digitaloceanspaces.com`. May name the bucket in the host or first path segment; that form is normalized before mount.",
+            "example": "https://nyc3.digitaloceanspaces.com"
+          },
+          "access_key": {
+            "type": "string",
+            "description": "Access key for the bucket. Sensitive; never echoed on get.",
+            "example": "DO00EXAMPLEKEY"
+          },
+          "secret_key": {
+            "type": "string",
+            "description": "Secret key for the bucket. Sensitive; never echoed on get.",
+            "example": "example-secret-key"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "Optional folder inside the bucket (for example `data/2026`).",
+            "example": "data/2026"
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "When true, the mount is read-only.",
+            "example": true
+          }
+        }
+      },
       "sandbox_create": {
         "type": "object",
         "description": "The body of a create-sandbox request.",
@@ -108946,7 +109472,7 @@
           "size_slug": {
             "type": "string",
             "description": "The size of the sandbox, as a size slug. It must be an enabled size.",
-            "example": "s-1vcpu-2gb"
+            "example": "mars-2vcpu-4gb"
           },
           "allow_internet_access": {
             "type": "boolean",
@@ -108990,6 +109516,14 @@
               8080,
               3000
             ]
+          },
+          "mounts": {
+            "type": "array",
+            "description": "Optional Spaces/S3 FUSE mounts attached after the sandbox boots and before create returns. Cap 8. Cannot be combined with `restore_from_snapshot_id`. When network/deny-all egress is set, mount endpoint hosts are unioned into the allowlist.",
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/sandbox_mount"
+            }
           }
         }
       },
@@ -109611,7 +110145,7 @@
           "timeout_seconds": {
             "type": "string",
             "format": "int64",
-            "description": "Zero means no timeout. Encoded as a string per protobuf JSON.",
+            "description": "Zero means no timeout for an async start. With `wait=true`, zero becomes a 60s default; values above 900 are capped at 900. Encoded as a string per protobuf JSON.",
             "example": "0"
           }
         }
@@ -109951,6 +110485,36 @@
           }
         }
       },
+      "file_download": {
+        "type": "object",
+        "description": "The body of a start-file-download request.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file or directory in the sandbox to download.",
+            "example": "/workspace/data/big.bin"
+          },
+          "as_archive": {
+            "type": "boolean",
+            "description": "Export `path` as a tar archive. Required to download a directory.",
+            "example": false
+          }
+        }
+      },
+      "file_transfer_cancel": {
+        "type": "object",
+        "description": "The body of a cancel-file-upload or cancel-file-download request.",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "The reason the transfer was canceled.",
+            "example": "no longer needed"
+          }
+        }
+      },
       "file_entry_type": {
         "type": "string",
         "description": "The type of a file system entry.",
@@ -110073,6 +110637,85 @@
             "type": "string",
             "description": "The file or directory to remove.",
             "example": "/workspace/old.txt"
+          }
+        }
+      },
+      "file_upload": {
+        "type": "object",
+        "description": "The body of a start-file-upload request.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Where to write the file in the sandbox. With `is_archive`, the directory to extract the tar archive into.",
+            "example": "/workspace/data/big.bin"
+          },
+          "is_archive": {
+            "type": "boolean",
+            "description": "The uploaded bytes are an uncompressed tar archive to extract at `path`.",
+            "example": false
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size of the file in bytes, from 0 to 50 GiB. When given, the commit checks the uploaded size against it, and `part_urls` is filled in the response when the file needs at most 1000 parts.",
+            "example": 33554432
+          },
+          "sha256": {
+            "type": "string",
+            "description": "The lowercase hex SHA-256 of the whole file. The sandbox checks it after the copy.",
+            "example": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+          }
+        }
+      },
+      "file_part_upload_url": {
+        "type": "object",
+        "description": "A presigned URL for sending one part of an upload.",
+        "properties": {
+          "part_number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The part number, starting at 1.",
+            "example": 1
+          },
+          "upload_url": {
+            "type": "string",
+            "description": "Send the part's bytes here with an HTTP `PUT`.",
+            "example": "https://example-transfers.nyc3.digitaloceanspaces.com/uploads/44444444-5555-4666-8777-888888888888/part-1?X-Amz-Signature=EXAMPLE"
+          }
+        }
+      },
+      "file_upload_commit": {
+        "type": "object",
+        "description": "The body of a commit-file-upload request.",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "description": "The lowercase hex SHA-256 of the whole file. Checked after the copy. When the upload was started with a `sha256`, the two must match.",
+            "example": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+          }
+        }
+      },
+      "file_upload_part_urls": {
+        "type": "object",
+        "description": "The body of a create-upload-part-URLs request.",
+        "required": [
+          "part_numbers"
+        ],
+        "properties": {
+          "part_numbers": {
+            "type": "array",
+            "description": "The parts to mint URLs for. Part numbers start at 1 and go up to 10000; request at most 1000 at a time.",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": [
+              1,
+              2
+            ]
           }
         }
       },
@@ -139845,7 +140488,7 @@
               "properties": {
                 "sinks": {
                   "type": "array",
-                  "description": "List of sinks identified by their URNs.",
+                  "description": "List of sinks identified by their IDs.",
                   "items": {
                     "$ref": "#/components/schemas/sinks_response"
                   }
@@ -141902,6 +142545,58 @@
           }
         }
       },
+      "droplet_pending_reclaim": {
+        "description": "A JSON object with a `pending_reclaim` key.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "pending_reclaim": {
+                      "type": "array",
+                      "description": "An array of objects, each identifying a spot Droplet that is pending reclaim and the estimated time of the reclaim.",
+                      "items": {
+                        "$ref": "#/components/schemas/droplet_pending_reclaim"
+                      }
+                    }
+                  }
+                },
+                {
+                  "$ref": "#/components/schemas/pages_pagination"
+                },
+                {
+                  "$ref": "#/components/schemas/meta"
+                }
+              ]
+            },
+            "example": {
+              "pending_reclaim": [
+                {
+                  "droplet_id": 627465820,
+                  "estimated_reclaim_at": "2026-12-08T04:43:57Z"
+                }
+              ],
+              "links": {},
+              "meta": {
+                "total": 1
+              }
+            }
+          }
+        }
+      },
       "reserved_ip_list": {
         "description": "The response will be a JSON object with a key called `reserved_ips`. This will be set to an array of reserved IP objects, each of which will contain the standard reserved IP attributes",
         "headers": {
@@ -143558,8 +144253,15 @@
                     "sandbox_id": "01a0ef1a-d873-793d-ae6a-5dd6239be62a",
                     "template": "base",
                     "state": "SANDBOX_STATE_RUNNING",
-                    "size_slug": "s-1vcpu-2gb",
-                    "created_at": "2026-11-20T12:00:00Z"
+                    "size_slug": "mars-2vcpu-4gb",
+                    "created_at": "2026-11-20T12:00:00Z",
+                    "ingress_ports": [
+                      8642,
+                      8080,
+                      9090,
+                      8000,
+                      9000
+                    ]
                   }
                 }
               }
@@ -143769,7 +144471,7 @@
         }
       },
       "sandbox_command_started": {
-        "description": "The command was started. The process keeps running after this call returns.",
+        "description": "The command was started. Without `wait=true`, the process keeps running after this call returns and only `pid` is set. With `wait=true`, the response also includes captured output and exit metadata.",
         "headers": {
           "ratelimit-limit": {
             "$ref": "#/components/headers/ratelimit-limit"
@@ -143790,6 +144492,33 @@
                   "type": "integer",
                   "format": "int64",
                   "description": "The process ID of the started command."
+                },
+                "stdout": {
+                  "type": "string",
+                  "format": "byte",
+                  "description": "Populated only when `wait=true`. Capped at 1 MiB. Over HTTP JSON this is base64-encoded (proto3 bytes)."
+                },
+                "stderr": {
+                  "type": "string",
+                  "format": "byte",
+                  "description": "Populated only when `wait=true`. Capped at 1 MiB. Over HTTP JSON this is base64-encoded (proto3 bytes)."
+                },
+                "exit_code": {
+                  "type": "integer",
+                  "format": "int32",
+                  "description": "Present only when `wait=true`. On timeout this is typically 137 (`128+SIGKILL`)."
+                },
+                "timed_out": {
+                  "type": "boolean",
+                  "description": "True when the wait timeout expired and the process was SIGKILLed."
+                },
+                "stdout_truncated": {
+                  "type": "boolean",
+                  "description": "True when stdout exceeded the 1 MiB cap and was truncated."
+                },
+                "stderr_truncated": {
+                  "type": "boolean",
+                  "description": "True when stderr exceeded the 1 MiB cap and was truncated."
                 }
               }
             },
@@ -143797,6 +144526,17 @@
               "Started Command": {
                 "value": {
                   "pid": 42
+                }
+              },
+              "Waited Command": {
+                "value": {
+                  "pid": 42,
+                  "stdout": "aGVsbG8K",
+                  "stderr": "",
+                  "exit_code": 0,
+                  "timed_out": false,
+                  "stdout_truncated": false,
+                  "stderr_truncated": false
                 }
               }
             }
@@ -143980,8 +144720,8 @@
           }
         }
       },
-      "file_content-2": {
-        "description": "The raw payload (`application/octet-stream`), followed by a 73-byte integrity footer: `DOWSSHA1` (8 bytes), the 64-character lowercase hex SHA-256 of the payload, and a newline. Strip the footer before you save the payload. Headers: `X-Workspace-Is-Archive` is `\"true\"` when the payload is a tar archive. `X-Workspace-Size-Bytes` is the payload size in bytes as a progress hint; it is not `Content-Length` and does not count the footer.",
+      "file_download_started": {
+        "description": "The download was accepted and the file is being exported out of the sandbox. Poll Retrieve a File Download until the status is `completed`.",
         "headers": {
           "ratelimit-limit": {
             "$ref": "#/components/headers/ratelimit-limit"
@@ -143991,33 +144731,38 @@
           },
           "ratelimit-reset": {
             "$ref": "#/components/headers/ratelimit-reset"
-          },
-          "X-Workspace-Is-Archive": {
-            "schema": {
-              "type": "string"
-            },
-            "description": "`\"true\"` when the payload is a tar archive.",
-            "example": "false"
-          },
-          "X-Workspace-Size-Bytes": {
-            "schema": {
-              "type": "string"
-            },
-            "description": "Payload size in bytes as a progress hint (excludes the footer).",
-            "example": "12"
           }
         },
         "content": {
-          "application/octet-stream": {
+          "application/json": {
             "schema": {
-              "type": "string",
-              "format": "binary"
+              "type": "object",
+              "properties": {
+                "transfer_id": {
+                  "type": "string",
+                  "description": "The ID of the download, used to poll or cancel.",
+                  "example": "44444444-5555-4666-8777-888888888888"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "Always `pending` at creation.",
+                  "example": "pending"
+                }
+              }
+            },
+            "examples": {
+              "Started Download": {
+                "value": {
+                  "transfer_id": "44444444-5555-4666-8777-888888888888",
+                  "status": "pending"
+                }
+              }
             }
           }
         }
       },
-      "errors_payload_too_large-2": {
-        "description": "The request body is larger than 50 MiB.",
+      "transfer_conflict": {
+        "description": "The sandbox cannot be reached in its current state, or the transfer is not in a state that allows this call.",
         "headers": {
           "ratelimit-limit": {
             "$ref": "#/components/headers/ratelimit-limit"
@@ -144035,15 +144780,15 @@
               "$ref": "#/components/schemas/error-2"
             },
             "example": {
-              "id": "payload_too_large",
-              "message": "The body is larger than 50 MiB.",
+              "id": "conflict",
+              "message": "the sandbox cannot be reached in its current state",
               "request_id": "4851a473-1621-42ea-b2f9-5071c0ea8414"
             }
           }
         }
       },
       "errors_service_unavailable": {
-        "description": "Too many transfers are in progress. Retry later.",
+        "description": "File transfers are not available right now. Retry later.",
         "headers": {
           "ratelimit-limit": {
             "$ref": "#/components/headers/ratelimit-limit"
@@ -144062,8 +144807,127 @@
             },
             "example": {
               "id": "service_unavailable",
-              "message": "Too many transfers are in progress. Retry later.",
+              "message": "file transfers are not available right now; retry later",
               "request_id": "4851a473-1621-42ea-b2f9-5071c0ea8414"
+            }
+          }
+        }
+      },
+      "file_download_status": {
+        "description": "The state of the download.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transfer_id": {
+                  "type": "string",
+                  "description": "The ID of the download.",
+                  "example": "44444444-5555-4666-8777-888888888888"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "`pending`, `in_progress`, `completed`, `failed` or `aborted`.",
+                  "example": "completed"
+                },
+                "bytes_written": {
+                  "type": "string",
+                  "format": "int64",
+                  "description": "The size of the exported file or archive in bytes, once known. Encoded as a string per protobuf JSON.",
+                  "example": "33554432"
+                },
+                "sha256": {
+                  "type": "string",
+                  "description": "The lowercase hex SHA-256 of the exported payload, once known.",
+                  "example": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                },
+                "download_url": {
+                  "type": "string",
+                  "description": "Set on a completed download only. Fetch the bytes here with an HTTP `GET`.",
+                  "example": "https://example-transfers.nyc3.digitaloceanspaces.com/downloads/44444444-5555-4666-8777-888888888888/payload?X-Amz-Signature=EXAMPLE"
+                },
+                "expires_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When `download_url` expires.",
+                  "example": "2026-11-20T13:00:00Z"
+                },
+                "error_message": {
+                  "type": "string",
+                  "description": "Why a failed or canceled download ended.",
+                  "example": ""
+                }
+              }
+            },
+            "examples": {
+              "Completed Download": {
+                "value": {
+                  "transfer_id": "44444444-5555-4666-8777-888888888888",
+                  "status": "completed",
+                  "bytes_written": "33554432",
+                  "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+                  "download_url": "https://example-transfers.nyc3.digitaloceanspaces.com/downloads/44444444-5555-4666-8777-888888888888/payload?X-Amz-Signature=EXAMPLE",
+                  "expires_at": "2026-11-20T13:00:00Z"
+                }
+              }
+            }
+          }
+        }
+      },
+      "file_download_canceled": {
+        "description": "The download was canceled, or had already finished.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transfer_id": {
+                  "type": "string",
+                  "description": "The ID of the download.",
+                  "example": "44444444-5555-4666-8777-888888888888"
+                },
+                "aborted": {
+                  "type": "boolean",
+                  "description": "`false` when the download had already finished, so there was nothing to cancel.",
+                  "example": true
+                },
+                "status": {
+                  "type": "string",
+                  "description": "The state of the download after the call.",
+                  "example": "aborted"
+                }
+              }
+            },
+            "examples": {
+              "Canceled Download": {
+                "value": {
+                  "transfer_id": "44444444-5555-4666-8777-888888888888",
+                  "aborted": true,
+                  "status": "aborted"
+                }
+              }
             }
           }
         }
@@ -144310,8 +145174,8 @@
           }
         }
       },
-      "file_uploaded": {
-        "description": "The file was written.",
+      "file_upload_started": {
+        "description": "The upload was created. Send the parts to their presigned URLs, then commit.",
         "headers": {
           "ratelimit-limit": {
             "$ref": "#/components/headers/ratelimit-limit"
@@ -144328,24 +145192,293 @@
             "schema": {
               "type": "object",
               "properties": {
-                "path": {
+                "transfer_id": {
                   "type": "string",
-                  "description": "The absolute path the file was written to.",
-                  "example": "/workspace/hello.txt"
+                  "description": "The ID of the upload, used in later upload calls.",
+                  "example": "44444444-5555-4666-8777-888888888888"
                 },
-                "bytes_written": {
+                "status": {
+                  "type": "string",
+                  "description": "Always `pending` at creation.",
+                  "example": "pending"
+                },
+                "part_size": {
                   "type": "string",
                   "format": "int64",
-                  "description": "The number of bytes written. Encoded as a string per protobuf JSON.",
-                  "example": "12"
+                  "description": "Send every part except the last with this many bytes. Encoded as a string per protobuf JSON.",
+                  "example": "16777216"
+                },
+                "part_urls": {
+                  "type": "array",
+                  "description": "The presigned `PUT` URLs for the parts, when the file needs at most 1000 parts. Empty otherwise; call Create Upload Part URLs.",
+                  "items": {
+                    "$ref": "#/components/schemas/file_part_upload_url"
+                  }
+                },
+                "expires_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When the URLs in `part_urls` expire.",
+                  "example": "2026-11-20T13:00:00Z"
                 }
               }
             },
             "examples": {
-              "Uploaded": {
+              "Started Upload": {
                 "value": {
-                  "path": "/workspace/hello.txt",
-                  "bytes_written": "12"
+                  "transfer_id": "44444444-5555-4666-8777-888888888888",
+                  "status": "pending",
+                  "part_size": "16777216",
+                  "part_urls": [
+                    {
+                      "part_number": 1,
+                      "upload_url": "https://example-transfers.nyc3.digitaloceanspaces.com/uploads/44444444-5555-4666-8777-888888888888/part-1?X-Amz-Signature=EXAMPLE"
+                    },
+                    {
+                      "part_number": 2,
+                      "upload_url": "https://example-transfers.nyc3.digitaloceanspaces.com/uploads/44444444-5555-4666-8777-888888888888/part-2?X-Amz-Signature=EXAMPLE"
+                    }
+                  ],
+                  "expires_at": "2026-11-20T13:00:00Z"
+                }
+              }
+            }
+          }
+        }
+      },
+      "errors_payload_too_large-2": {
+        "description": "The file is larger than 50 GiB.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error-2"
+            },
+            "example": {
+              "id": "payload_too_large",
+              "message": "the file is larger than the 50 GiB limit",
+              "request_id": "4851a473-1621-42ea-b2f9-5071c0ea8414"
+            }
+          }
+        }
+      },
+      "file_upload_status": {
+        "description": "The state of the upload.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transfer_id": {
+                  "type": "string",
+                  "description": "The ID of the upload.",
+                  "example": "44444444-5555-4666-8777-888888888888"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "`pending`, `in_progress`, `completed`, `failed` or `aborted`.",
+                  "example": "completed"
+                },
+                "bytes_written": {
+                  "type": "string",
+                  "format": "int64",
+                  "description": "The size of the file in bytes, once known. Encoded as a string per protobuf JSON.",
+                  "example": "33554432"
+                },
+                "sha256": {
+                  "type": "string",
+                  "description": "The lowercase hex SHA-256 of the file, once known.",
+                  "example": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                },
+                "error_message": {
+                  "type": "string",
+                  "description": "Why a failed or canceled upload ended.",
+                  "example": ""
+                }
+              }
+            },
+            "examples": {
+              "Completed Upload": {
+                "value": {
+                  "transfer_id": "44444444-5555-4666-8777-888888888888",
+                  "status": "completed",
+                  "bytes_written": "33554432",
+                  "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+                }
+              }
+            }
+          }
+        }
+      },
+      "file_upload_canceled": {
+        "description": "The upload was canceled, or had already finished.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transfer_id": {
+                  "type": "string",
+                  "description": "The ID of the upload.",
+                  "example": "44444444-5555-4666-8777-888888888888"
+                },
+                "aborted": {
+                  "type": "boolean",
+                  "description": "`false` when the upload had already finished, so there was nothing to cancel.",
+                  "example": true
+                },
+                "status": {
+                  "type": "string",
+                  "description": "The state of the upload after the call.",
+                  "example": "aborted"
+                }
+              }
+            },
+            "examples": {
+              "Canceled Upload": {
+                "value": {
+                  "transfer_id": "44444444-5555-4666-8777-888888888888",
+                  "aborted": true,
+                  "status": "aborted"
+                }
+              }
+            }
+          }
+        }
+      },
+      "file_upload_committed": {
+        "description": "The commit was accepted and the file is being copied into the sandbox. Poll Retrieve a File Upload until the status is `completed` or `failed`.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transfer_id": {
+                  "type": "string",
+                  "description": "The ID of the upload.",
+                  "example": "44444444-5555-4666-8777-888888888888"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "`in_progress` while the file is copied into the sandbox.",
+                  "example": "in_progress"
+                },
+                "size_bytes": {
+                  "type": "string",
+                  "format": "int64",
+                  "description": "The size of the joined file in bytes. Encoded as a string per protobuf JSON.",
+                  "example": "33554432"
+                }
+              }
+            },
+            "examples": {
+              "Committed Upload": {
+                "value": {
+                  "transfer_id": "44444444-5555-4666-8777-888888888888",
+                  "status": "in_progress",
+                  "size_bytes": "33554432"
+                }
+              }
+            }
+          }
+        }
+      },
+      "file_upload_part_urls_created": {
+        "description": "The presigned URLs for the requested parts.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transfer_id": {
+                  "type": "string",
+                  "description": "The ID of the upload.",
+                  "example": "44444444-5555-4666-8777-888888888888"
+                },
+                "part_urls": {
+                  "type": "array",
+                  "description": "One URL for each requested part.",
+                  "items": {
+                    "$ref": "#/components/schemas/file_part_upload_url"
+                  }
+                },
+                "expires_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When every URL in this response expires.",
+                  "example": "2026-11-20T13:00:00Z"
+                }
+              }
+            },
+            "examples": {
+              "Part URLs": {
+                "value": {
+                  "transfer_id": "44444444-5555-4666-8777-888888888888",
+                  "part_urls": [
+                    {
+                      "part_number": 1,
+                      "upload_url": "https://example-transfers.nyc3.digitaloceanspaces.com/uploads/44444444-5555-4666-8777-888888888888/part-1?X-Amz-Signature=EXAMPLE"
+                    },
+                    {
+                      "part_number": 2,
+                      "upload_url": "https://example-transfers.nyc3.digitaloceanspaces.com/uploads/44444444-5555-4666-8777-888888888888/part-2?X-Amz-Signature=EXAMPLE"
+                    }
+                  ],
+                  "expires_at": "2026-11-20T13:00:00Z"
                 }
               }
             }
