@@ -221,7 +221,7 @@
     },
     {
       "name": "Sandboxes",
-      "description": "Sandboxes are isolated microVMs that run your code. By sending requests\nto the `/v2/sandboxes` endpoints, you can create, list, retrieve, pause,\nresume, fork, roll back, and delete sandboxes; start, list, signal,\nwrite stdin to, and attach to commands inside a sandbox; start exec\nsessions with streaming output, resize, and stdin; upload, download,\nlist, and manage files;\ncreate, list, update, and delete team custom templates and poll their\nbuilds; create, list, retrieve, and delete sandbox snapshots; create,\nlist, retrieve, and delete persistent workspaces that outlive any one\nsandbox and attach to a sandbox on create; and retrieve HTTPS preview\nURLs for guest ports published on create (`ingress_ports`)."
+      "description": "Sandboxes are isolated microVMs that run your code. By sending requests\nto the `/v2/sandboxes` endpoints, you can create, list, retrieve, update\n(for example `max_timeout_seconds`), pause, resume, fork, roll back, and\ndelete sandboxes; optionally create a sandbox with a managed coding\nagent (`agent` on create) and drive it through `/agent/runs`,\n`/agent/approvals/{request_id}`, `/agent/cancel`, and `/agent/events`;\nstart,\nlist, signal, write stdin to, and attach to commands inside a sandbox;\nstart exec sessions with streaming output, list and reattach keep-alive\nPTYs, resize, stdin, and kill; upload, download, list, watch, and manage\nfiles; create, list, update, and delete team custom templates and poll\ntheir builds; create, list, retrieve, and delete sandbox snapshots;\ncreate, list, retrieve, and delete persistent workspaces that outlive\nany one sandbox and attach to a sandbox on create; and retrieve HTTPS\npreview URLs for guest ports published on create (`ingress_ports`)."
     },
     {
       "name": "Security",
@@ -39536,7 +39536,7 @@
       "post": {
         "operationId": "microvms_create",
         "summary": "Create a MicroVM",
-        "description": "To create a MicroVM, send a POST request to `/v2/microvms`.\n\n`name` and `source` are required. Set `source.oci_ref` to create the MicroVM from a\n`linux/amd64` container image, or `source.checkpoint_id` to create it from a checkpoint.\nWith `oci_ref`, `region` and `size` are also required. For a private image in a\nregistry other than DigitalOcean Container Registry, also set\n`source.registry_credential`.\n\nA MicroVM created from an image is returned with `state` set to `creating`. Poll\n`GET /v2/microvms/{microvm_id}` until `state` is `running`. A MicroVM created from a\ncheckpoint is usually returned already `running`.\n\nAll settings are fixed at creation. There is no update endpoint.\n",
+        "description": "To create a MicroVM, send a POST request to `/v2/microvms`.\n\n`name` and `source` are required. Set `source.oci_ref` to create the MicroVM from a\n`linux/amd64` container image, or `source.checkpoint_id` to create it from a checkpoint.\nWith `oci_ref`, `region` and `size` are also required. For a private image in a\nregistry other than DigitalOcean Container Registry, also set\n`source.registry_credential`.\n\nA MicroVM created from an image is returned with `state` set to `creating`. Poll\n`GET /v2/microvms/{microvm_id}` until `state` is `running`. A MicroVM created from a\ncheckpoint is usually returned already `running`.\n\nMost settings are fixed at creation. To change the name, tags, or idle timeout\nlater, send a PATCH request to `/v2/microvms/{microvm_id}`.\n",
         "tags": [
           "MicroVMs"
         ],
@@ -39961,7 +39961,7 @@
       "patch": {
         "operationId": "microvms_update",
         "summary": "Update a MicroVM",
-        "description": "To change a MicroVM's name or tags, send a PATCH request to\n`/v2/microvms/{microvm_id}`.\n\nThe MicroVM must be running or paused. Omitted fields keep their current\nvalue. Every other field is fixed at create; sending one (for example\n`size` or `region`) is rejected with a `400` status code, and changing it\nmeans creating a new MicroVM.\n\n`tags` replaces the whole tag set: tags not in the list are removed, and an\nempty list removes every tag.\n",
+        "description": "To change a MicroVM's name, tags, or auto-pause idle timeout, send a PATCH\nrequest to `/v2/microvms/{microvm_id}`.\n\nThe MicroVM must be running or paused. Omitted fields keep their current\nvalue. Every other field is fixed at create; sending one (for example\n`size` or `region`) is rejected with a `400` status code, and changing it\nmeans creating a new MicroVM.\n\n`tags` replaces the whole tag set: tags not in the list are removed, and an\nempty list removes every tag.\n\n`auto_pause` must include `idle_timeout`. A new idle timeout takes effect\nwithin about a minute.\n",
         "tags": [
           "MicroVMs"
         ],
@@ -50262,7 +50262,7 @@
       "post": {
         "operationId": "sandboxes_create",
         "summary": "Create a Sandbox",
-        "description": "Create a sandbox from a template. A successful create responds `201 Created`,\nwith `Location` set to the new sandbox.\n\nOptional `mounts` attach Spaces/S3 FUSE mounts after boot and before the\ncreate call returns (cap 8).\n\nTo make retries safe, send an `Idempotency-Key`. Within 24 hours, a retry\nwith the same key and body returns the sandbox the first request created,\nwith the same `201`. If that sandbox was deleted or failed, the retry creates\na new one.\n",
+        "description": "Create a sandbox from a template. Optionally set `agent` to start a managed\ncoding agent in the sandbox (requires an agent-capable template). A\nsuccessful create responds `201 Created`, with `Location` set to the new\nsandbox.\n\nOptional `mounts` attach Spaces/S3 FUSE mounts after boot and before the\ncreate call returns (cap 8).\n\nTo make retries safe, send an `Idempotency-Key`. Within 24 hours, a retry\nwith the same key and body returns the sandbox the first request created,\nwith the same `201`. If that sandbox was deleted or failed, the retry creates\na new one.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -50302,6 +50302,34 @@
                         "read_only": true
                       }
                     ]
+                  }
+                },
+                "Create Sandbox With Agent": {
+                  "value": {
+                    "template": "coding-claude-code",
+                    "size_slug": "mars-2vcpu-4gb",
+                    "agent": {
+                      "harness": "claude-code",
+                      "model": "anthropic-claude-sonnet-4",
+                      "system_prompt": "Prefer small, reviewable changes.",
+                      "secrets": {
+                        "ANTHROPIC_API_KEY": {
+                          "value": "sk-example"
+                        }
+                      },
+                      "skills": [
+                        {
+                          "name": "code-review",
+                          "description": "Review a pull request for correctness and style.",
+                          "instructions": "# Code review\nCheck for bugs, missing tests, and style issues.\n"
+                        }
+                      ],
+                      "tools": [
+                        {
+                          "name": "do.actions"
+                        }
+                      ]
+                    }
                   }
                 }
               }
@@ -50384,7 +50412,7 @@
         "x-codeSamples": [
           {
             "lang": "cURL",
-            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -H \"Idempotency-Key: 7f9c2ba4-e88f-4c2a-9d1e-0b6a1f3c5d21\" \\\n  -d '{\"template\":\"base\",\"size_slug\":\"s-1vcpu-2gb\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes\""
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -H \"Idempotency-Key: 7f9c2ba4-e88f-4c2a-9d1e-0b6a1f3c5d21\" \\\n  -d '{\"template\":\"base\",\"size_slug\":\"s-1vcpu-2gb\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes\"\n\n# Create with a managed coding agent (agent-capable template required):\n# curl -X POST \\\n#   -H \"Content-Type: application/json\" \\\n#   -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n#   -d '{\"template\":\"coding-claude-code\",\"size_slug\":\"s-1vcpu-2gb\",\"agent\":{\"harness\":\"claude-code\",\"model\":\"anthropic-claude-sonnet-4\",\"secrets\":{\"ANTHROPIC_API_KEY\":{\"value\":\"$ANTHROPIC_API_KEY\"}}}}' \\\n#   \"https://api.digitalocean.com/v2/sandboxes\""
           },
           {
             "lang": "cURL",
@@ -50598,7 +50626,7 @@
       "delete": {
         "operationId": "sandboxes_delete_workspace",
         "summary": "Delete a Workspace",
-        "description": "Delete a workspace and its data. Only a workspace that is not attached to a\nsandbox can be deleted.\n",
+        "description": "Delete a workspace and its data. Only a workspace that is not attached to a\nsandbox can be deleted. A successful request returns `204 No Content`.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -50608,8 +50636,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "$ref": "#/components/responses/deleted"
+          "204": {
+            "$ref": "#/components/responses/no_content"
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
@@ -50942,8 +50970,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "$ref": "#/components/responses/deleted"
+          "204": {
+            "$ref": "#/components/responses/no_content"
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
@@ -51233,8 +51261,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "$ref": "#/components/responses/deleted"
+          "204": {
+            "$ref": "#/components/responses/no_content"
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
@@ -51320,10 +51348,139 @@
           }
         ]
       },
+      "patch": {
+        "operationId": "sandboxes_update",
+        "summary": "Update a Sandbox",
+        "description": "Update mutable settings on a running or paused durable sandbox. Every field\nis optional. Setting `max_timeout_seconds` updates the sandbox's lifetime\nlimit and resets `expires_at` to now + `max_timeout_seconds`; omitting it\nleaves the current timeout unchanged. A body that sets no fields is\nrejected.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/sandbox_update"
+              },
+              "examples": {
+                "Extend Lifetime": {
+                  "value": {
+                    "max_timeout_seconds": 3600
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/sandbox"
+          },
+          "400": {
+            "description": "The body is not valid JSON, or it contains an unknown field.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error-2"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "description": "The sandbox cannot be updated in its current state (for example, locked, ephemeral, or still being created). A sandbox past its `expires_at` is being deleted and cannot be extended.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error-2"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A field is missing or not acceptable. `max_timeout_seconds`, when set, must be between 60 and 86400, and the body must set at least one field.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error-2"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X PATCH \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"max_timeout_seconds\":3600}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:update"
+            ]
+          }
+        ]
+      },
       "delete": {
         "operationId": "sandboxes_delete",
         "summary": "Delete a Sandbox",
-        "description": "Delete a sandbox.\n",
+        "description": "Delete a sandbox. A successful request returns `204 No Content`.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -51333,8 +51490,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "$ref": "#/components/responses/deleted"
+          "204": {
+            "$ref": "#/components/responses/no_content"
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
@@ -52371,10 +52528,65 @@
       }
     },
     "/v2/sandboxes/{sandbox_id}/exec": {
+      "get": {
+        "operationId": "sandboxes_list_execs",
+        "summary": "List Sandbox Execs",
+        "description": "List the PTY execs started with `keep_alive` that are still running. Execs\nstarted without `keep_alive` are not listed.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/all_sandbox_execs"
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/errors_conflict-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/exec\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:read"
+            ]
+          }
+        ]
+      },
       "post": {
         "operationId": "sandboxes_create_exec",
         "summary": "Start a Sandbox Exec",
-        "description": "Start a command in a sandbox and stream output as Server-Sent Events. Set\n`pty` to allocate a pseudo-terminal. When `pty` or `keep_stdin_open` is set,\nthe stream begins with event `started` containing `exec_id` for later\nresize and stdin writes.\n",
+        "description": "Start a command in a sandbox and stream output as Server-Sent Events. Set\n`pty` to allocate a pseudo-terminal. When `pty` or `keep_stdin_open` is set,\nthe stream begins with event `started` containing `exec_id` for later\nresize and stdin writes. With `pty` and `keep_alive`, closing the stream\ndetaches instead of ending the PTY; reattach with\n`GET .../exec/{exec_id}/stream` and end it with\n`POST .../exec/{exec_id}/kill`.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -52438,6 +52650,66 @@
           {
             "lang": "cURL",
             "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"argv\":[\"bash\",\"-lc\",\"echo hello\"],\"workdir\":\"/workspace\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/exec\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:update"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/exec/{exec_id}/kill": {
+      "post": {
+        "operationId": "sandboxes_post_exec_kill",
+        "summary": "Kill a Sandbox Exec",
+        "description": "Send `SIGKILL` to a PTY exec started with `keep_alive` and free its PTY\nslot. An attached stream ends with `exit`.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/exec_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/sandbox_exec_killed"
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/errors_conflict-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/exec/01a0ef1a-d873-793d-ae6a-5dd6239be62a/kill\""
           }
         ],
         "security": [
@@ -52595,6 +52867,444 @@
           {
             "lang": "cURL",
             "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"data\":\"aGVsbG8K\",\"offset\":\"0\",\"eof\":true}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/exec/01a0ef1a-d873-793d-ae6a-5dd6239be62a/stdin\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:update"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/exec/{exec_id}/stream": {
+      "get": {
+        "operationId": "sandboxes_get_exec_stream",
+        "summary": "Attach to a Sandbox Exec",
+        "description": "Stream output of a PTY exec started with `keep_alive` as Server-Sent\nEvents, from now on (output written while detached is not replayed). The\nstream begins with event `started` containing `exec_id` and ends with\n`exit` when the process ends. A newer attach on the same `exec_id` ends\nthis stream without an exit event.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/exec_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/sandbox_exec_stream"
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/errors_conflict-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/exec/01a0ef1a-d873-793d-ae6a-5dd6239be62a/stream\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/agent/events": {
+      "get": {
+        "operationId": "sandboxes_get_agent_events",
+        "summary": "Stream Agent Events",
+        "description": "Open a `text/event-stream` of the managed coding agent's canonical events\nfor a sandbox created with `agent`. Each frame is `event: <type>` plus a\n`data:` line holding a JSON event envelope; comment lines (`: keepalive`)\narrive about every 15s and must be ignored.\n\nDelivery is at-least-once: clients MUST de-duplicate and order by\n`event_id` (a ULID), never by `seq`. Pass `Last-Event-ID` (or `cursor`) to\nresume. With `replay_only=true`, the stream writes a bounded transcript\nslice and closes.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/agent_replay_only"
+          },
+          {
+            "$ref": "#/components/parameters/agent_replay_from"
+          },
+          {
+            "$ref": "#/components/parameters/agent_cursor"
+          },
+          {
+            "$ref": "#/components/parameters/agent_device_id"
+          },
+          {
+            "$ref": "#/components/parameters/agent_last_event_id"
+          },
+          {
+            "$ref": "#/components/parameters/agent_device_uuid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An SSE stream of agent event envelopes. The stream opens with a `stream.state` control frame.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              },
+              "Cache-Control": {
+                "description": "Always no-cache.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "no-cache"
+              }
+            },
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/stream_event"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -N \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -H \"Accept: text/event-stream\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/agent/events\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/agent/runs": {
+      "post": {
+        "operationId": "sandboxes_post_agent_runs",
+        "summary": "Start an Agent Run",
+        "description": "Send a user message into the managed coding agent of a sandbox created with\n`agent`. The agent observes the message on its next turn and emits events\non `GET .../agent/events`.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/send_input_request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Input accepted and attributed to a run.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/send_input_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON or empty text.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error-2"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/errors_conflict-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"text\":\"List the files in /workspace\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/agent/runs\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:update"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/agent/approvals/{request_id}": {
+      "post": {
+        "operationId": "sandboxes_post_agent_approvals",
+        "summary": "Resolve an Agent Approval",
+        "description": "Record the user's decision on a pending human-in-the-loop request from the\nmanaged coding agent of a sandbox created with `agent`. Returns `204 No\nContent` on success.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/agent_request_id"
+          },
+          {
+            "$ref": "#/components/parameters/agent_device_uuid"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/resolve_hitl_request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Decision recorded; no response body.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON or missing outcome.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error-2"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"outcome\":\"HITL_OUTCOME_APPROVE\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/agent/approvals/hitl_example\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:update"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/agent/cancel": {
+      "post": {
+        "operationId": "sandboxes_post_agent_cancel",
+        "summary": "Cancel an Agent Run",
+        "description": "Stop the agent turn in flight for a sandbox created with `agent`. Pass\n`run_id` from the runs response to name the turn; an empty body cancels\nwhichever turn is in flight.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/cancel_session_turn_request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cancel was delivered. See `outcome` for what the agent did with it.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cancel_session_turn_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/errors_conflict-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"run_id\":\"run_example\"}' \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/agent/cancel\""
           }
         ],
         "security": [
@@ -53587,6 +54297,72 @@
           {
             "bearer_auth": [
               "sandbox:update"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/sandboxes/{sandbox_id}/files/watch": {
+      "get": {
+        "operationId": "sandboxes_get_files_watch",
+        "summary": "Watch a Directory",
+        "description": "Stream the changes under a directory in the sandbox until the client\ndisconnects. The response is a stream of newline-delimited JSON objects,\neach `{\"result\": {...}}`. The first event is `started`, sent once the\nwatcher is armed: changes made after it are reported, so make the changes\nyou want to observe after you have received it. After that, each `change`\nevent carries `name`, the path of the changed entry relative to the\nwatched directory, and `type`: one of `FILE_EVENT_TYPE_CREATE`,\n`FILE_EVENT_TYPE_WRITE`, `FILE_EVENT_TYPE_REMOVE`,\n`FILE_EVENT_TYPE_RENAME` or `FILE_EVENT_TYPE_CHMOD`. A single operation can\nproduce several events (creating a file with content is CREATE then\nWRITE), and writes made in quick succession to the same file can be\nreported as one WRITE. Moving an entry is a RENAME for the old name\nfollowed by a CREATE for the new name; the RENAME event does not carry the\nnew name. `keepalive` events, sent about every 15 seconds while the\ndirectory is idle, keep the stream open through proxies and carry no data.\n\nWith `recursive`, directories below the path are watched too, including ones\ncreated after the watch began. Symlinks are not followed. Changes made\nwhile no client is connected are not replayed: after a disconnect,\nreconnect and list the directory again before relying on new events.\n\nThe watch ends when the client disconnects, and shortly after the sandbox\nis deleted or its guest fails. A sandbox runs a limited number of watches at\nonce; over the limit the request answers `429`. A path that is not a\ndirectory, or is on a network file system, answers `400`. `404` means the\npath does not exist. `409` means the sandbox cannot watch directories, for example because it was\ncreated from a template image built before watching was supported; create a\nnew sandbox from an updated template. `503` means the watch could not be\nstarted, because the sandbox's data path was unavailable or did not answer in\ntime; retry. A failure after the stream has started ends it with an `error`\nobject, for example when directory events were lost; reopen the watch.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/file_watch_path"
+          },
+          {
+            "$ref": "#/components/parameters/file_watch_recursive"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/file_watch_stream"
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/errors_conflict-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/watch_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/files/watch?path=/workspace&recursive=true\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:read"
             ]
           }
         ]
@@ -77376,6 +78152,77 @@
         },
         "example": "01a0ef1a-d873-793d-ae6a-5dd6239be62a"
       },
+      "agent_replay_only": {
+        "in": "query",
+        "name": "replay_only",
+        "required": false,
+        "description": "Write the selected history and then close the stream, rather than going live.",
+        "schema": {
+          "type": "boolean",
+          "default": false
+        },
+        "example": false
+      },
+      "agent_replay_from": {
+        "in": "query",
+        "name": "replay_from",
+        "required": false,
+        "description": "Event-id pagination cursor for the `replay_only` lane only; return events after this one.",
+        "schema": {
+          "type": "string"
+        },
+        "example": ""
+      },
+      "agent_cursor": {
+        "in": "query",
+        "name": "cursor",
+        "required": false,
+        "description": "Query-param equivalent of `Last-Event-ID` for clients that cannot set request headers.",
+        "schema": {
+          "type": "string"
+        },
+        "example": ""
+      },
+      "agent_device_id": {
+        "in": "query",
+        "name": "device_id",
+        "required": false,
+        "description": "Query-param equivalent of `X-Device-UUID`.",
+        "schema": {
+          "type": "string"
+        },
+        "example": ""
+      },
+      "agent_last_event_id": {
+        "in": "header",
+        "name": "Last-Event-ID",
+        "required": false,
+        "description": "The last event this client rendered. Marks the request a reconnect so the stream serves strictly what follows it.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "01K9YQ0R2M4A7X"
+      },
+      "agent_device_uuid": {
+        "in": "header",
+        "name": "X-Device-UUID",
+        "required": false,
+        "description": "Optional hardware device id. Recorded on HITL decisions and identifies one client install on the event stream.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "d1e2f3a4-b5c6-7890-abcd-ef1234567890"
+      },
+      "agent_request_id": {
+        "in": "path",
+        "name": "request_id",
+        "required": true,
+        "description": "The human-in-the-loop request identifier from an agent event.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "hitl_example"
+      },
       "transfer_id": {
         "in": "path",
         "name": "transfer_id",
@@ -77406,6 +78253,26 @@
           "format": "int64"
         },
         "example": 1
+      },
+      "file_watch_path": {
+        "in": "query",
+        "name": "path",
+        "required": true,
+        "description": "The directory to watch, relative to the workspace or absolute inside it.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "/workspace"
+      },
+      "file_watch_recursive": {
+        "in": "query",
+        "name": "recursive",
+        "required": false,
+        "description": "Also watch the directories below `path`, including ones created later.",
+        "schema": {
+          "type": "boolean"
+        },
+        "example": true
       },
       "scan_id": {
         "in": "path",
@@ -105587,7 +106454,7 @@
           },
           "idle_timeout": {
             "type": "string",
-            "description": "How long the MicroVM is idle before it pauses, as a duration such as `30s`, `5m`, or `1h`. Defaults to `5m`. The maximum is `4h`. Responses show the duration in the form `5m0s`.",
+            "description": "How long the MicroVM is idle before it pauses, as a duration such as `30s`, `5m`, or `1h`. Defaults to `5m`. The minimum is `1s`; shorter durations, including zero and negative ones, are rejected. The maximum depends on your account and is between `1h` and `4h`; see `account_limits.max_idle_timeout_seconds` in `GET /v2/microvms/options`. Fractional seconds are rounded down, so `1500ms` is stored as `1s`. Responses show the duration in the form `5m0s`.",
             "example": "5m0s"
           }
         }
@@ -106153,7 +107020,7 @@
       },
       "microvm_update": {
         "type": "object",
-        "description": "The request body for updating a MicroVM. Set at least one field. Fields fixed at create (region, size, source, checkpoint_id, networking, vpc_uuid, http_port, http_protocol, ports, environment, auto_resume, project_id, ingress, egress_policy) are rejected.",
+        "description": "The request body for updating a MicroVM. Set at least one field. Fields fixed at create (region, size, source, checkpoint_id, networking, vpc_uuid, http_port, http_protocol, ports, environment, auto_resume, project_id, ingress, egress_policy) are rejected. `auto_pause` must include `idle_timeout`.",
         "properties": {
           "name": {
             "type": "string",
@@ -106171,6 +107038,9 @@
               "example",
               "prod"
             ]
+          },
+          "auto_pause": {
+            "$ref": "#/components/schemas/microvm_auto_pause"
           }
         }
       },
@@ -109288,6 +110158,371 @@
         "default": "SANDBOX_STATE_UNSPECIFIED",
         "example": "SANDBOX_STATE_RUNNING"
       },
+      "sandbox_agent_permission_rule": {
+        "type": "object",
+        "description": "One rule of the agent's tool-permission policy.",
+        "required": [
+          "tool",
+          "action"
+        ],
+        "properties": {
+          "tool": {
+            "type": "string",
+            "description": "The tool, for example `bash` or `file.read`.",
+            "example": "bash"
+          },
+          "match": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Optional argument matchers: argument name to a glob of its value."
+          },
+          "action": {
+            "type": "string",
+            "description": "What to do for a matching tool call: `allow`, `ask` or `deny`.",
+            "example": "allow"
+          },
+          "enforcement": {
+            "type": "string",
+            "description": "How strictly the agent enforces the rule: `strict` or `best-effort`. Empty means `strict`.",
+            "example": "strict"
+          }
+        }
+      },
+      "sandbox_agent_permissions": {
+        "type": "object",
+        "description": "The agent's tool-permission policy.",
+        "properties": {
+          "default": {
+            "type": "string",
+            "description": "What the agent does for a tool no rule matches: `allow`, `ask` or `deny`.",
+            "example": "ask"
+          },
+          "rules": {
+            "type": "array",
+            "description": "Rules for specific tools. The first rule that matches a tool call applies.",
+            "items": {
+              "$ref": "#/components/schemas/sandbox_agent_permission_rule"
+            }
+          }
+        }
+      },
+      "sandbox_agent_oauth": {
+        "type": "object",
+        "description": "The OAuth connection a credential comes from.",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "The provider, for example `github`. Your team must have connected it.",
+            "example": "github"
+          },
+          "actor": {
+            "type": "string",
+            "description": "Optional. The label of a specific connection of that provider. Empty uses your team's default connection for it.",
+            "example": "default"
+          }
+        }
+      },
+      "sandbox_agent_secret": {
+        "type": "object",
+        "description": "One credential of the agent. Set exactly one of `value` or `oauth`.",
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "The credential itself.",
+            "example": "sk-example"
+          },
+          "oauth": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/sandbox_agent_oauth"
+              }
+            ],
+            "description": "Fill the credential from your team's connection to an OAuth provider."
+          },
+          "url": {
+            "type": "string",
+            "description": "With `value` only. The agent gets a placeholder instead of the value, and the sandbox's egress proxy sends the real credential only on requests to this `https://` URL (its host, and its path as a prefix).",
+            "example": "https://api.example.com/v1/"
+          },
+          "scheme": {
+            "type": "string",
+            "description": "With `url` only. How the proxy sends the credential: `bearer` (an `Authorization: Bearer` header, the default) or `raw`.",
+            "example": "bearer"
+          }
+        }
+      },
+      "sandbox_agent_framework": {
+        "type": "object",
+        "description": "The repository a `crewai` or `langgraph` agent runs.",
+        "required": [
+          "repo",
+          "repo_sha"
+        ],
+        "properties": {
+          "repo": {
+            "type": "string",
+            "description": "The full `https://github.com/` clone URL.",
+            "example": "https://github.com/example/my-crew.git"
+          },
+          "repo_sha": {
+            "type": "string",
+            "description": "The exact 40-character commit to check out. Branch and tag names are refused.",
+            "example": "0123456789abcdef0123456789abcdef01234567"
+          },
+          "subdir": {
+            "type": "string",
+            "description": "Optional. The repository directory that holds the agent.",
+            "example": "agents/crew"
+          },
+          "object": {
+            "type": "string",
+            "description": "For harness `crewai` only. The `module:attr` naming the Crew, when the checkout has no `crewai.json`.",
+            "example": "my_crew.crew:MyCrew"
+          }
+        }
+      },
+      "sandbox_agent_input_field": {
+        "type": "object",
+        "description": "One kickoff input declaration for a `crewai` agent.",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "One of `string`, `integer`, `number`, or `boolean`.",
+            "example": "string"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Refuse a turn that leaves the input unset.",
+            "example": true
+          }
+        }
+      },
+      "sandbox_agent_inputs": {
+        "type": "object",
+        "description": "The kickoff inputs of a `crewai` agent.",
+        "properties": {
+          "prompt_key": {
+            "type": "string",
+            "description": "The input a turn's text fills. Required with `schema`.",
+            "example": "topic"
+          },
+          "defaults": {
+            "type": "object",
+            "description": "Inputs merged under every turn.",
+            "additionalProperties": true
+          },
+          "schema": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/sandbox_agent_input_field"
+            },
+            "description": "The inputs the Crew reads, by name. When set, a turn may carry only these."
+          }
+        }
+      },
+      "sandbox_agent_skill": {
+        "type": "object",
+        "description": "An inline skill installed for the agent.",
+        "required": [
+          "name",
+          "description",
+          "instructions"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Skill name (lowercase letters, digits and hyphens).",
+            "example": "code-review"
+          },
+          "description": {
+            "type": "string",
+            "description": "Short description of when the agent should use the skill.",
+            "example": "Review a pull request for correctness and style."
+          },
+          "instructions": {
+            "type": "string",
+            "description": "Full markdown instructions for the skill.",
+            "example": "# Code review\nCheck for bugs, missing tests, and style issues.\n"
+          },
+          "license": {
+            "type": "string",
+            "description": "Optional SPDX license identifier.",
+            "example": "MIT"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Optional key-value metadata for the skill."
+          },
+          "allowed_tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional list of tool names this skill is allowed to invoke.",
+            "example": [
+              "bash",
+              "file.read"
+            ]
+          }
+        }
+      },
+      "sandbox_agent_tool_auth": {
+        "type": "object",
+        "description": "The authentication header for an inline MCP server.",
+        "required": [
+          "header",
+          "secret"
+        ],
+        "properties": {
+          "header": {
+            "type": "string",
+            "description": "HTTP header name (for example `Authorization`).",
+            "example": "Authorization"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Name of a secret declared in `agent.secrets` or `env_vars`.",
+            "example": "MCP_TOKEN"
+          }
+        }
+      },
+      "sandbox_agent_tool": {
+        "type": "object",
+        "description": "Either a DigitalOcean catalog ref (when `url` is empty, for example `name=do.actions`) or an inline MCP server (when `url` is set).",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of an inline MCP server, or a DigitalOcean catalog ref (for example `do.actions`).",
+            "example": "do.actions"
+          },
+          "url": {
+            "type": "string",
+            "description": "HTTPS URL of an inline MCP server. Omit for a catalog ref.",
+            "example": "https://mcp.example.com/sse"
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tool names or toolbelt refs to expose from this server. Empty exposes every tool the server offers.",
+            "example": [
+              "list_droplets",
+              "create_droplet"
+            ]
+          },
+          "preload_tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Catalog refs only. Tool names to preload into the agent's context.",
+            "example": [
+              "list_droplets"
+            ]
+          },
+          "auth": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/sandbox_agent_tool_auth"
+              }
+            ],
+            "description": "Inline MCP servers only. Authentication header sent to `url`."
+          }
+        }
+      },
+      "sandbox_agent": {
+        "type": "object",
+        "description": "The managed coding agent of a sandbox.",
+        "required": [
+          "harness"
+        ],
+        "properties": {
+          "harness": {
+            "type": "string",
+            "description": "The agent to run: `claude-code`, `opencode`, `codex`, `cursor`, `hermes`, `openhands`, `crewai`, `langgraph` or `codex-agentapi`. `hermes` and `openhands` do not pause when idle: pause or delete the sandbox when it is not in use. `openhands` and `crewai` are available to enrolled teams only. `crewai` and `langgraph` run the code that `framework` names. `codex-agentapi` runs its agent loop at OpenAI, so its sandbox cannot be snapshotted, forked or rolled back (`FAILED_PRECONDITION`).",
+            "example": "claude-code"
+          },
+          "model": {
+            "type": "string",
+            "description": "The model the agent uses, as a model id from the inference catalog (for example `anthropic-claude-sonnet-4`). Empty uses the agent's default.",
+            "example": "anthropic-claude-sonnet-4"
+          },
+          "permissions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/sandbox_agent_permissions"
+              }
+            ],
+            "description": "Which tools the agent may use without asking. Empty keeps the agent's default policy."
+          },
+          "secrets": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/sandbox_agent_secret"
+            },
+            "description": "Credentials for the agent, keyed by the environment variable that holds each one (uppercase letters, digits and `_`, starting with a letter). A name cannot also be in `env_vars`. Values are stored in Secrets Manager and never returned."
+          },
+          "framework": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/sandbox_agent_framework"
+              }
+            ],
+            "description": "Required for harness `crewai` and `langgraph`, refused for any other: the repository holding the agent's code, cloned into the sandbox at boot."
+          },
+          "inputs": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/sandbox_agent_inputs"
+              }
+            ],
+            "description": "For harness `crewai` only. How a turn maps onto the Crew's kickoff inputs."
+          },
+          "runtime_config": {
+            "type": "object",
+            "description": "For harness `codex-agentapi` only. The OpenAI Agents API create-session body (`agent`, `environment`, `input`), stored and passed on unchanged."
+          },
+          "openai_session_id": {
+            "type": "string",
+            "description": "For harness `codex-agentapi` only. The id (`sess_...`) of the OpenAI Agents API session you created for this sandbox.",
+            "example": "sess_01a0ef1ad873793dae6a5dd6239be62a"
+          },
+          "system_prompt": {
+            "type": "string",
+            "description": "Standing instructions given to the agent at session start.",
+            "example": "Prefer small, reviewable changes."
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/sandbox_agent_skill"
+            },
+            "description": "Inline skills installed into the agent's workspace at boot."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/sandbox_agent_tool"
+            },
+            "description": "MCP servers and DigitalOcean tool catalogs available to the agent."
+          }
+        }
+      },
       "sandbox": {
         "type": "object",
         "description": "A sandbox.",
@@ -109350,6 +110585,29 @@
               8080,
               8642
             ]
+          },
+          "max_timeout_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true,
+            "description": "How long the sandbox may live, in seconds, before it is automatically deleted, if configured at creation. Pausing and resuming do not change it.",
+            "example": 3600
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the sandbox will be automatically deleted, running or paused. Set while state is `SANDBOX_STATE_RUNNING` or `SANDBOX_STATE_PAUSED` and `max_timeout_seconds` is configured. Pausing, resuming and rolling back do not move it; only `PATCH /v2/sandboxes/{sandbox_id}` does.",
+            "example": "2026-11-20T13:00:00Z"
+          },
+          "agent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/sandbox_agent"
+              }
+            ],
+            "description": "The managed coding agent running in the sandbox, if it was created with one. Omitted for bare sandboxes. Sensitive fields (`secrets`, `runtime_config`) are never returned.",
+            "readOnly": true
           }
         }
       },
@@ -109491,7 +110749,7 @@
           },
           "restore_from_snapshot_id": {
             "type": "string",
-            "description": "Start the sandbox from a `COMPLETE` snapshot of your team (see the sandbox snapshot endpoints). The sandbox resumes the captured memory and boot disk. `template` and `size_slug` must match the snapshot's source sandbox. `env_vars` must be empty: the snapshot keeps its environment.",
+            "description": "Start the sandbox from a `COMPLETE` snapshot of your team (see the sandbox snapshot endpoints). The sandbox resumes the captured memory and boot disk. `template` and `size_slug` must match the snapshot's source sandbox. `env_vars` must be empty: the snapshot keeps its environment. Cannot be combined with `agent`, `workspace_id`, or `mounts`. A snapshot of a sandbox created with an agent cannot be restored (`FAILED_PRECONDITION`); those snapshots are for rollback only.",
             "example": "0192d8f5-3c1e-7b4a-9d2e-5a6f7c8b9e10"
           },
           "network": {
@@ -109519,11 +110777,27 @@
           },
           "mounts": {
             "type": "array",
-            "description": "Optional Spaces/S3 FUSE mounts attached after the sandbox boots and before create returns. Cap 8. Cannot be combined with `restore_from_snapshot_id`. When network/deny-all egress is set, mount endpoint hosts are unioned into the allowlist.",
+            "description": "Optional Spaces/S3 FUSE mounts attached after the sandbox boots and before create returns. Cap 8. Cannot be combined with `restore_from_snapshot_id` or `agent`. When network/deny-all egress is set, mount endpoint hosts are unioned into the allowlist.",
             "maxItems": 8,
             "items": {
               "$ref": "#/components/schemas/sandbox_mount"
             }
+          },
+          "agent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/sandbox_agent"
+              }
+            ],
+            "description": "Create the sandbox with a managed coding agent already running in it. The template must be one that carries the agent (for example `coding-claude-code` for harness `claude-code`). `env_vars` are given to the agent as secrets. May be combined with `workspace_id`. Cannot be combined with `restore_from_snapshot_id` or `mounts`. Omit it for a sandbox without an agent."
+          },
+          "max_timeout_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "Optional lifetime of the sandbox in seconds (between 60 and 86400, for example 3600), counted from when it becomes ready. When reached, the sandbox is automatically deleted, whether it is running or paused. Traffic, pausing, resuming and rolling back do not extend it; `PATCH /v2/sandboxes/{sandbox_id}` with a new `max_timeout_seconds` does, on a running or paused sandbox. A forked sandbox gets its own `max_timeout_seconds` lifetime, counted from when it becomes ready. When omitted, no max-timeout applies.",
+            "example": 3600
           }
         }
       },
@@ -109901,6 +111175,20 @@
             "readOnly": true,
             "description": "How long the snapshot is kept. Unset when the platform default applies.",
             "example": "168h"
+          }
+        }
+      },
+      "sandbox_update": {
+        "type": "object",
+        "description": "Mutable fields accepted by `PATCH /v2/sandboxes/{sandbox_id}`. Every field is optional. The request is rejected when no field is set.",
+        "properties": {
+          "max_timeout_seconds": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 60,
+            "maximum": 86400,
+            "description": "New lifetime in seconds for a running or paused durable sandbox (between 60 and 86400, for example 3600). When set, resets `expires_at` to now + `max_timeout_seconds`. When omitted, the current timeout is left unchanged.",
+            "example": 3600
           }
         }
       },
@@ -110291,6 +111579,46 @@
           }
         }
       },
+      "sandbox_exec_session": {
+        "type": "object",
+        "description": "A running PTY exec started with `keep_alive`.",
+        "required": [
+          "exec_id"
+        ],
+        "properties": {
+          "exec_id": {
+            "type": "string",
+            "readOnly": true,
+            "description": "The ID of the keep-alive exec.",
+            "example": "01a0ef1a-d873-793d-ae6a-5dd6239be62a"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the exec started.",
+            "example": "2024-01-15T10:30:00Z"
+          },
+          "argv": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "description": "The argv the exec was started with.",
+            "example": [
+              "bash",
+              "-l"
+            ]
+          },
+          "workdir": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Working directory of the exec.",
+            "example": "/workspace"
+          }
+        }
+      },
       "sandbox_exec_pty": {
         "type": "object",
         "description": "PTY options for a start-sandbox-exec request. Presence turns the PTY on; omitted fields default to 24x80 and `xterm-256color`.",
@@ -110369,6 +111697,11 @@
             "format": "byte",
             "description": "Optional first stdin chunk sent with the start frame (base64 over HTTP).",
             "example": ""
+          },
+          "keep_alive": {
+            "type": "boolean",
+            "description": "When true (requires `pty`), closing the stream detaches instead of ending the PTY. Reattach with `GET .../exec/{exec_id}/stream`; end it with `POST .../exec/{exec_id}/kill`. `timeout_seconds`, when set, is the PTY's lifetime (at most 4 hours); zero means 4 hours. The PTY keeps its slot against the per-sandbox PTY limit until it ends.",
+            "example": false
           }
         }
       },
@@ -110716,6 +112049,56 @@
               1,
               2
             ]
+          }
+        }
+      },
+      "file_watch_started": {
+        "type": "object",
+        "description": "The watcher is armed; changes made after this event are reported."
+      },
+      "file_event_type": {
+        "type": "string",
+        "description": "What happened to a path under a watched directory.",
+        "enum": [
+          "FILE_EVENT_TYPE_UNSPECIFIED",
+          "FILE_EVENT_TYPE_CREATE",
+          "FILE_EVENT_TYPE_WRITE",
+          "FILE_EVENT_TYPE_REMOVE",
+          "FILE_EVENT_TYPE_RENAME",
+          "FILE_EVENT_TYPE_CHMOD"
+        ],
+        "example": "FILE_EVENT_TYPE_WRITE"
+      },
+      "file_change_event": {
+        "type": "object",
+        "description": "A change under a watched directory.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Path of the changed entry, relative to the watched directory.",
+            "example": "src/main.go"
+          },
+          "type": {
+            "$ref": "#/components/schemas/file_event_type"
+          }
+        }
+      },
+      "file_watch_keepalive": {
+        "type": "object",
+        "description": "Sent while the directory is idle so the stream stays open."
+      },
+      "file_watch_event": {
+        "type": "object",
+        "description": "One message of a directory watch. Exactly one field is set.",
+        "properties": {
+          "started": {
+            "$ref": "#/components/schemas/file_watch_started"
+          },
+          "change": {
+            "$ref": "#/components/schemas/file_change_event"
+          },
+          "keepalive": {
+            "$ref": "#/components/schemas/file_watch_keepalive"
           }
         }
       },
@@ -139310,6 +140693,12 @@
                   "message": "auto_pause.enabled cannot be false; omit it to keep the 5 minute default, or set idle_timeout up to the account maximum"
                 }
               },
+              "Invalid Idle Timeout": {
+                "value": {
+                  "code": "INVALID_IDLE_TIMEOUT",
+                  "message": "auto_pause.idle_timeout must be a duration of at least 1s (e.g. \"5m\")"
+                }
+              },
               "Checkpoint Still Capturing": {
                 "value": {
                   "code": "FAILED_PRECONDITION",
@@ -143791,27 +145180,6 @@
           }
         }
       },
-      "deleted": {
-        "description": "The sandbox was deleted. The response body is empty.",
-        "headers": {
-          "ratelimit-limit": {
-            "$ref": "#/components/headers/ratelimit-limit"
-          },
-          "ratelimit-remaining": {
-            "$ref": "#/components/headers/ratelimit-remaining"
-          },
-          "ratelimit-reset": {
-            "$ref": "#/components/headers/ratelimit-reset"
-          }
-        },
-        "content": {
-          "application/json": {
-            "schema": {
-              "type": "object"
-            }
-          }
-        }
-      },
       "errors_conflict-2": {
         "description": "The request is valid, and this team cannot be given a sandbox right now.",
         "headers": {
@@ -144543,6 +145911,27 @@
           }
         }
       },
+      "deleted": {
+        "description": "The sandbox was deleted. The response body is empty.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      },
       "sandbox_command_stdin_written": {
         "description": "Stdin was written to the command.",
         "headers": {
@@ -144616,6 +146005,52 @@
           }
         }
       },
+      "all_sandbox_execs": {
+        "description": "The response is a JSON object with an `execs` array of keep-alive PTY execs that are still running.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "execs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/sandbox_exec_session"
+                  }
+                }
+              }
+            },
+            "examples": {
+              "Execs List": {
+                "value": {
+                  "execs": [
+                    {
+                      "exec_id": "01a0ef1a-d873-793d-ae6a-5dd6239be62a",
+                      "started_at": "2024-01-15T10:30:00Z",
+                      "argv": [
+                        "bash",
+                        "-l"
+                      ],
+                      "workdir": "/workspace"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
       "sandbox_exec_stream": {
         "description": "A streaming response of exec events. Each chunk is a JSON object with either `result` (an exec event) or `error` (a stream transport error), matching the grpc-gateway stream envelope.",
         "headers": {
@@ -144659,6 +146094,27 @@
                   }
                 }
               }
+            }
+          }
+        }
+      },
+      "sandbox_exec_killed": {
+        "description": "The keep-alive exec was killed.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object"
             }
           }
         }
@@ -145481,6 +146937,80 @@
                   "expires_at": "2026-11-20T13:00:00Z"
                 }
               }
+            }
+          }
+        }
+      },
+      "file_watch_stream": {
+        "description": "A streaming response of directory-watch events. Each chunk is a JSON object with either `result` (a watch event) or `error` (a stream transport error), matching the grpc-gateway stream envelope.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "$ref": "#/components/schemas/file_watch_event"
+                },
+                "error": {
+                  "$ref": "#/components/schemas/stream_error"
+                }
+              }
+            },
+            "examples": {
+              "Started Event": {
+                "value": {
+                  "result": {
+                    "started": {}
+                  }
+                }
+              },
+              "Change Event": {
+                "value": {
+                  "result": {
+                    "change": {
+                      "name": "src/main.go",
+                      "type": "FILE_EVENT_TYPE_WRITE"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "watch_unavailable": {
+        "description": "The directory watch could not be started. Retry.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error-2"
+            },
+            "example": {
+              "id": "service_unavailable",
+              "message": "the directory watch was interrupted; retry",
+              "request_id": "4851a473-1621-42ea-b2f9-5071c0ea8414"
             }
           }
         }
