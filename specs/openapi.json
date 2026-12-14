@@ -12558,6 +12558,343 @@
         ]
       }
     },
+    "/v2/harness-runtime/sessions/{session_id}/upgrade": {
+      "post": {
+        "operationId": "harness_create_session_upgrade",
+        "summary": "StartSessionUpgrade nest-swaps a session to another Agent Config.",
+        "description": "Starts a BYOT nest swap of the session's live sandbox onto the sandbox template of another Agent Config, then moves the session onto to_config_id on success. The target config must use a different sandbox template than the running session. Flipper-gated (sandbox_workload_swap; fails closed). Requires a READY or DETACHED session. The guest busy check is skipped; the caller owns timing. Poll GET …/upgrades/{upgrade_id} until SUCCEEDED, FAILED, or ROLLED_BACK.",
+        "tags": [
+          "Harness Runtime"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "description": "The session UUID.",
+            "schema": {
+              "type": "string",
+              "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+            },
+            "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/start_session_upgrade_request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Upgrade accepted.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/session_upgrade_response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request (missing to_config_id, same as the session's current config, or same sandbox template).",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "402": {
+            "description": "The team is blocked by the prepayment gate.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Flipper off for this team, or no access grant.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "description": "Session is paused or not READY/DETACHED, or another session operation is in progress.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "This session is unavailable; contact support.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "501": {
+            "description": "Workload swap is not supported by this sandbox substrate.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -d '{\"to_config_id\":\"019fb39c-14d9-7080-933e-b9b90e25acda\"}' \\\n  \"https://api.digitalocean.com/v2/harness-runtime/sessions/{session_id}/upgrade\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "agent_harness_session:operate"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/harness-runtime/sessions/{session_id}/upgrades/{upgrade_id}": {
+      "get": {
+        "operationId": "harness_get_session_upgrade",
+        "summary": "GetSessionUpgrade returns one nest-swap upgrade by id.",
+        "description": "Returns the harness-side upgrade saga state for a previously started nest swap.",
+        "tags": [
+          "Harness Runtime"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "description": "The session UUID.",
+            "schema": {
+              "type": "string",
+              "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+            },
+            "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+          },
+          {
+            "in": "path",
+            "name": "upgrade_id",
+            "required": true,
+            "description": "The upgrade id returned by StartSessionUpgrade.",
+            "schema": {
+              "type": "string",
+              "example": "019a1b2c-3d4e-7f80-9abc-def012345678"
+            },
+            "example": "019a1b2c-3d4e-7f80-9abc-def012345678"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The upgrade.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/session_upgrade_response"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "description": "Flipper off for this team, or no access grant.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "501": {
+            "description": "Session upgrades are not supported by this deployment.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/error"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/harness-runtime/sessions/{session_id}/upgrades/{upgrade_id}\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "agent_harness_session:read"
+            ]
+          }
+        ]
+      }
+    },
     "/v2/harness-runtime/sessions/{session_id}/hitl/{request_id}": {
       "post": {
         "operationId": "harness_post_session_hitl",
@@ -24314,7 +24651,7 @@
       "get": {
         "operationId": "databases_list_users",
         "summary": "List all Database Users",
-        "description": "To list all of the users for your database cluster, send a GET request to\n`/v2/databases/$DATABASE_ID/users`.\n\nNote: User management is not supported for Caching or Valkey clusters.\n\nThe result will be a JSON object with a `users` key. This will be set to an array\nof database user objects, each of which will contain the standard database user attributes.\nUser passwords will not show without the `database:view_credentials` scope.\n\nFor MySQL clusters, additional options will be contained in the mysql_settings object.\n\nFor PostgreSQL clusters, additional options will be contained in the `settings`\nobject (for example, `pg_allow_replication`).\n\nFor Kafka clusters, additional options will be contained in the `settings` object.\n\nFor MongoDB clusters, additional information will be contained in the mongo_user_settings object\n",
+        "description": "To list all of the users for your database cluster, send a GET request to\n`/v2/databases/$DATABASE_ID/users`.\n\nNote: User management is not supported for Caching clusters.\n\nThe result will be a JSON object with a `users` key. This will be set to an array\nof database user objects, each of which will contain the standard database user attributes.\nUser passwords will not show without the `database:view_credentials` scope.\n\nFor MySQL clusters, additional options will be contained in the mysql_settings object.\n\nFor PostgreSQL clusters, additional options will be contained in the `settings`\nobject (for example, `pg_allow_replication`).\n\nFor Kafka clusters, additional options will be contained in the `settings` object.\n\nFor Valkey clusters, ACL settings will be contained in the `settings` object\n(`valkey_acl_categories`, `valkey_acl_commands`, `valkey_acl_keys`, and\n`valkey_acl_channels`).\n\nFor MongoDB clusters, additional information will be contained in the mongo_user_settings object\n",
         "tags": [
           "Databases"
         ],
@@ -24368,7 +24705,7 @@
       "post": {
         "operationId": "databases_add_user",
         "summary": "Add a Database User",
-        "description": "To add a new database user, send a POST request to `/v2/databases/$DATABASE_ID/users`\nwith the desired username.\n\nNote: User management is not supported for Caching or Valkey clusters.\n\nWhen adding a user to a MySQL cluster, additional options can be configured in the\n`mysql_settings` object.\n\nWhen adding a user to a PostgreSQL cluster, additional options can be configured in\nthe `settings` object (for example, `pg_allow_replication`). When\n`pg_allow_replication` is omitted, it defaults to `false`.\n\nWhen adding a user to a Kafka cluster, additional options can be configured in\nthe `settings` object.\n\nWhen adding a user to a MongoDB cluster, additional options can be configured in\nthe `settings.mongo_user_settings` object.\n\nThe response will be a JSON object with a key called `user`. The value of this will be an\nobject that contains the standard attributes associated with a database user including\nits randomly generated password.\n",
+        "description": "To add a new database user, send a POST request to `/v2/databases/$DATABASE_ID/users`\nwith the desired username.\n\nNote: User management is not supported for Caching clusters.\n\nWhen adding a user to a MySQL cluster, additional options can be configured in the\n`mysql_settings` object.\n\nWhen adding a user to a PostgreSQL cluster, additional options can be configured in\nthe `settings` object (for example, `pg_allow_replication`). When\n`pg_allow_replication` is omitted, it defaults to `false`.\n\nWhen adding a user to a Kafka cluster, additional options can be configured in\nthe `settings` object.\n\nWhen adding a user to a MongoDB cluster, additional options can be configured in\nthe `settings.mongo_user_settings` object.\n\nWhen adding a user to a Valkey cluster, ACL rules can be configured in the `settings`\nobject using `valkey_acl_categories`, `valkey_acl_commands`, `valkey_acl_keys`, and\n`valkey_acl_channels`. A user can only run the commands granted by\n`valkey_acl_categories` or `valkey_acl_commands`, and only on keys matched by\n`valkey_acl_keys`. At least one of the four `valkey_acl_*` lists must be non-empty;\nrequests with no Valkey ACL settings are rejected with a 422. When\n`valkey_acl_channels` is omitted, it defaults to `*` (all channels).\n\nThe response will be a JSON object with a key called `user`. The value of this will be an\nobject that contains the standard attributes associated with a database user including\nits randomly generated password.\n",
         "tags": [
           "Databases"
         ],
@@ -24460,6 +24797,25 @@
                       ]
                     }
                   }
+                },
+                "Add New Read-Only User with Valkey ACLs": {
+                  "value": {
+                    "name": "app-04",
+                    "settings": {
+                      "valkey_acl_categories": [
+                        "+@read"
+                      ],
+                      "valkey_acl_commands": [
+                        "+ping"
+                      ],
+                      "valkey_acl_keys": [
+                        "cache:*"
+                      ],
+                      "valkey_acl_channels": [
+                        "*"
+                      ]
+                    }
+                  }
                 }
               }
             }
@@ -24474,6 +24830,9 @@
           },
           "404": {
             "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/unprocessable_entity"
           },
           "429": {
             "$ref": "#/components/responses/too_many_requests"
@@ -24512,7 +24871,7 @@
       "get": {
         "operationId": "databases_get_user",
         "summary": "Retrieve an Existing Database User",
-        "description": "To show information about an existing database user, send a GET request to\n`/v2/databases/$DATABASE_ID/users/$USERNAME`.\n\nNote: User management is not supported for Caching or Valkey clusters.\n\nThe response will be a JSON object with a `user` key. This will be set to an object\ncontaining the standard database user attributes. The user's password will not show\nup unless the `database:view_credentials` scope is present.\n\nFor MySQL clusters, additional options will be contained in the `mysql_settings`\nobject.\n\nFor PostgreSQL clusters, additional options will be contained in the `settings`\nobject (for example, `pg_allow_replication`).\n\nFor Kafka clusters, additional options will be contained in the `settings` object.\n\nFor MongoDB clusters, additional information will be contained in the mongo_user_settings object\n",
+        "description": "To show information about an existing database user, send a GET request to\n`/v2/databases/$DATABASE_ID/users/$USERNAME`.\n\nNote: User management is not supported for Caching clusters.\n\nThe response will be a JSON object with a `user` key. This will be set to an object\ncontaining the standard database user attributes. The user's password will not show\nup unless the `database:view_credentials` scope is present.\n\nFor MySQL clusters, additional options will be contained in the `mysql_settings`\nobject.\n\nFor PostgreSQL clusters, additional options will be contained in the `settings`\nobject (for example, `pg_allow_replication`).\n\nFor Kafka clusters, additional options will be contained in the `settings` object.\n\nFor Valkey clusters, ACL settings will be contained in the `settings` object\n(`valkey_acl_categories`, `valkey_acl_commands`, `valkey_acl_keys`, and\n`valkey_acl_channels`).\n\nFor MongoDB clusters, additional information will be contained in the mongo_user_settings object\n",
         "tags": [
           "Databases"
         ],
@@ -24569,7 +24928,7 @@
       "delete": {
         "operationId": "databases_delete_user",
         "summary": "Remove a Database User",
-        "description": "To remove a specific database user, send a DELETE request to\n`/v2/databases/$DATABASE_ID/users/$USERNAME`.\n\nA status of 204 will be given. This indicates that the request was processed\nsuccessfully, but that no response body is needed.\n\nNote: User management is not supported for Caching or Valkey clusters.\n",
+        "description": "To remove a specific database user, send a DELETE request to\n`/v2/databases/$DATABASE_ID/users/$USERNAME`.\n\nA status of 204 will be given. This indicates that the request was processed\nsuccessfully, but that no response body is needed.\n\nNote: User management is not supported for Caching clusters.\n",
         "tags": [
           "Databases"
         ],
@@ -24626,7 +24985,7 @@
       "put": {
         "operationId": "databases_update_user",
         "summary": "Update a Database User",
-        "description": "To update an existing database user, send a PUT request to `/v2/databases/$DATABASE_ID/users/$USERNAME`\nwith the desired settings.\n\n**Note**: only `settings` can be updated via this type of request. If you wish to change the name of a user,\nyou must recreate a new user.\n\nFor PostgreSQL clusters, you can update `settings.pg_allow_replication` to enable or\ndisable replication privileges for the user. When omitted, the value defaults to `false`.\n\nFor Kafka and OpenSearch clusters, additional options can be configured in the\n`settings` object (for example, topic or index ACLs).\n\nUpdating users is supported for PostgreSQL, Kafka, and OpenSearch clusters. For\nother engines, the request returns a 422. MongoDB roles and database access are\nset with `settings.mongo_user_settings` when creating a user and cannot be\nchanged afterward; recreate the user to apply different roles or databases.\n\nThe response will be a JSON object with a key called `user`. The value of this will be an\nobject that contains the name of the updated database user, along with the `settings` object that\nhas been updated.\n",
+        "description": "To update an existing database user, send a PUT request to `/v2/databases/$DATABASE_ID/users/$USERNAME`\nwith the desired settings.\n\n**Note**: only `settings` can be updated via this type of request. If you wish to change the name of a user,\nyou must recreate a new user.\n\nFor PostgreSQL clusters, you can update `settings.pg_allow_replication` to enable or\ndisable replication privileges for the user. When omitted, the value defaults to `false`.\n\nFor Kafka and OpenSearch clusters, additional options can be configured in the\n`settings` object (for example, topic or index ACLs).\n\nUpdating users is supported for PostgreSQL, Kafka, OpenSearch, and Valkey clusters. For\nother engines, the request returns a 422.\n\nFor Valkey clusters, set one or more of `settings.valkey_acl_categories`,\n`settings.valkey_acl_commands`, `settings.valkey_acl_keys`, or\n`settings.valkey_acl_channels` to a non-empty list. Each list in the request\nreplaces the user's existing list of that type, and lists that are omitted are\nleft unchanged. Requests with no Valkey ACL settings are rejected.\n\nMongoDB roles and database access are set with `settings.mongo_user_settings`\nwhen creating a user and cannot be changed afterward; recreate the user to\napply different roles or databases.\n\nThe response will be a JSON object with a key called `user`. The value of this will be an\nobject that contains the name of the updated database user, along with the `settings` object that\nhas been updated.\n",
         "tags": [
           "Databases"
         ],
@@ -24684,6 +25043,24 @@
                           "permission": "consume",
                           "topic": "customer-events"
                         }
+                      ]
+                    }
+                  }
+                },
+                "Update Valkey User ACLs": {
+                  "value": {
+                    "settings": {
+                      "valkey_acl_categories": [
+                        "+@read"
+                      ],
+                      "valkey_acl_commands": [
+                        "+ping"
+                      ],
+                      "valkey_acl_keys": [
+                        "cache:*"
+                      ],
+                      "valkey_acl_channels": [
+                        "*"
                       ]
                     }
                   }
@@ -88019,6 +88396,92 @@
           }
         }
       },
+      "start_session_upgrade_request": {
+        "type": "object",
+        "required": [
+          "to_config_id"
+        ],
+        "properties": {
+          "to_config_id": {
+            "type": "string",
+            "description": "Target Agent Config id.",
+            "example": "019fb39d-25ea-7191-a44f-c0ca1f36bdbe"
+          }
+        }
+      },
+      "session_upgrade_state": {
+        "type": "string",
+        "description": "Harness-side nest-swap upgrade saga state.",
+        "enum": [
+          "PENDING",
+          "RUNNING",
+          "SUCCEEDED",
+          "FAILED",
+          "ROLLED_BACK"
+        ],
+        "example": "SUCCEEDED"
+      },
+      "session_upgrade": {
+        "type": "object",
+        "description": "One nest-swap upgrade of a session onto another Agent Config whose sandbox template differs from the running session. Same-template targets are rejected. On SUCCEEDED the session's config moves to to_config_id. Internal fields (team_id, nest-swap id) are never serialized.",
+        "properties": {
+          "upgrade_id": {
+            "type": "string",
+            "description": "Public upgrade id (UUIDv7).",
+            "example": "019a1b2c-3d4e-7f80-9abc-def012345678"
+          },
+          "session_id": {
+            "type": "string",
+            "example": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+          },
+          "from_config_id": {
+            "type": "string",
+            "example": "019fb39c-14d9-7080-933e-b9b90e25acda"
+          },
+          "to_config_id": {
+            "type": "string",
+            "example": "019fb39d-25ea-7191-a44f-c0ca1f36bdbe"
+          },
+          "from_template": {
+            "type": "string",
+            "example": "claude-code"
+          },
+          "to_template": {
+            "type": "string",
+            "example": "claude-code-v2"
+          },
+          "state": {
+            "$ref": "#/components/schemas/session_upgrade_state"
+          },
+          "error_message": {
+            "type": "string",
+            "example": "target WORKLOAD_CMD differs"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-12T21:04:05.123Z"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-12T21:04:06.123Z"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-12T21:05:05.123Z"
+          }
+        }
+      },
+      "session_upgrade_response": {
+        "type": "object",
+        "properties": {
+          "upgrade": {
+            "$ref": "#/components/schemas/session_upgrade"
+          }
+        }
+      },
       "hitl_outcome": {
         "type": "string",
         "enum": [
@@ -93940,6 +94403,47 @@
             },
             "description": "ACLs (Access Control Lists) specifying permissions on topics within a Kafka cluster."
           },
+          "valkey_acl_categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "+@read"
+            ],
+            "description": "For Valkey clusters, command categories granted to the user, written as Valkey ACL rules (for example, `+@read`). This option is not currently supported for other database engines."
+          },
+          "valkey_acl_commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "+get",
+              "+mget"
+            ],
+            "description": "For Valkey clusters, individual commands granted to the user, written as Valkey ACL rules (for example, `+get`). This option is not currently supported for other database engines."
+          },
+          "valkey_acl_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "cache:*"
+            ],
+            "description": "For Valkey clusters, key patterns the user can access (for example, `cache:*`). Write patterns without the `~` prefix used in Valkey ACL rules; a leading `~` is treated as part of the key name. This option is not currently supported for other database engines."
+          },
+          "valkey_acl_channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "*"
+            ],
+            "description": "For Valkey clusters, Pub/Sub channel patterns the user can access (for example, `*` or `news:*`). Write patterns without the `&` prefix used in Valkey ACL rules. Defaults to `*` when omitted. This option is not currently supported for other database engines."
+          },
           "mongo_user_settings": {
             "type": "object",
             "properties": {
@@ -93982,10 +94486,12 @@
             "type": "string",
             "enum": [
               "primary",
-              "normal"
+              "normal",
+              "default",
+              "regular"
             ],
             "example": "normal",
-            "description": "A string representing the database user's role. The value will be either\n\"primary\" or \"normal\".\n",
+            "description": "A string representing the database user's role. For Valkey clusters, the\nvalue will be either \"default\" or \"regular\". For all other engines, the\nvalue will be either \"primary\" or \"normal\".\n",
             "readOnly": true
           },
           "password": {
@@ -96861,7 +97367,7 @@
       },
       "user_settings_update": {
         "type": "object",
-        "description": "User settings that can be updated via the Update a Database User endpoint.\nSupported for PostgreSQL, Kafka, and OpenSearch clusters. For other engines,\nthe request returns a 422. MongoDB user roles and database access\n(`mongo_user_settings`) cannot be updated after creation; recreate the user\nto change them.\n",
+        "description": "User settings that can be updated via the Update a Database User endpoint.\nSupported for PostgreSQL, Kafka, OpenSearch, and Valkey clusters. For other\nengines, the request returns a 422. MongoDB user roles and database access\n(`mongo_user_settings`) cannot be updated after creation; recreate the user\nto change them.\n",
         "properties": {
           "pg_allow_replication": {
             "type": "boolean",
@@ -96927,6 +97433,46 @@
               ]
             },
             "description": "ACLs (Access Control Lists) specifying permissions on topics within a Kafka cluster."
+          },
+          "valkey_acl_categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "+@read"
+            ],
+            "description": "For Valkey clusters, command categories granted to the user, written as Valkey ACL rules (for example, `+@read`). At least one `valkey_acl_*` field must be set when updating a Valkey user. Each list that is set replaces the existing list; lists that are omitted keep their current values."
+          },
+          "valkey_acl_commands": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "+get"
+            ],
+            "description": "For Valkey clusters, individual commands granted to the user, written as Valkey ACL rules (for example, `+get`)."
+          },
+          "valkey_acl_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "cache:*"
+            ],
+            "description": "For Valkey clusters, key patterns the user can access (for example, `cache:*`). Write patterns without the `~` prefix used in Valkey ACL rules; a leading `~` is treated as part of the key name."
+          },
+          "valkey_acl_channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "*"
+            ],
+            "description": "For Valkey clusters, Pub/Sub channel patterns the user can access (for example, `*` or `news:*`). Write patterns without the `&` prefix used in Valkey ACL rules."
           }
         }
       },
@@ -134302,6 +134848,29 @@
                     "password": "example_password",
                     "settings": {
                       "pg_allow_replication": true
+                    }
+                  }
+                }
+              },
+              "Valkey User with ACLs": {
+                "value": {
+                  "user": {
+                    "name": "app-04",
+                    "role": "regular",
+                    "password": "example_password",
+                    "settings": {
+                      "valkey_acl_categories": [
+                        "+@read"
+                      ],
+                      "valkey_acl_commands": [
+                        "+ping"
+                      ],
+                      "valkey_acl_keys": [
+                        "cache:*"
+                      ],
+                      "valkey_acl_channels": [
+                        "*"
+                      ]
                     }
                   }
                 }
