@@ -192,6 +192,10 @@
       "description": "Partner Network Connect lets you establish high-bandwidth, low-latency\nnetwork connections directly between DigitalOcean VPC networks and other\npublic cloud providers or on-premises datacenters."
     },
     {
+      "name": "Product Catalog [Public Preview]",
+      "description": "The product catalog endpoints list what DigitalOcean sells and what it costs.\n\nProducts are organized into product groups, such as Droplets. A product is\nidentified by its SKU, such as `1-DR-DROPL-00700`. To find prices:\n\n1. [List the product groups](#operation/catalog_list_product_groups).\n2. [Search a group's SKUs](#operation/catalog_list_group_skus), optionally\n   filtering by attributes such as vCPU count or monthly price.\n3. [Get a SKU's full pricing](#operation/catalog_list_products).\n\nPrices exclude taxes. These endpoints are in\n[public preview](https://docs.digitalocean.com/platform/product-lifecycle/)\nand subject to the\n[Terms of Service](https://www.digitalocean.com/legal/terms-of-service-agreement/)."
+    },
+    {
       "name": "Project Resources",
       "description": "Project Resources are resources that can be grouped into your projects.\nYou can group resources (like Droplets, Spaces, load balancers, domains,\nand floating IPs) in ways that align with the applications you host on\nDigitalOcean.\n\n### Supported Resource Types Examples\n\nProjects resources are identified by uniform resource names or URNs. A\nvalid URN has the following format: `do:resource_type:resource_id`. The\nfollowing resource types are supported:\n\nResource Type      | Example URN\n-------------------|------------\nApp Platform App   | `do:app:be5aab85-851b-4cab-b2ed-98d5a63ba4e8`\nDatabase           | `do:dbaas:83c7a55f-0d84-4760-9245-aba076ec2fb2`\nDomain             | `do:domain:example.com`\nDroplet            | `do:droplet:4126873`\nFloating IP        | `do:floatingip:192.168.99.100`\nKubernetes Cluster | `do:kubernetes:bd5f5959-5e1e-4205-a714-a914373942af`\nLoad Balancer      | `do:loadbalancer:39052d89-8dd4-4d49-8d5a-3c3b6b365b5b`\nSpace              | `do:space:my-website-assets`\nVolume             | `do:volume:6fc4c277-ea5c-448a-93cd-dd496cfef71f`\n\n### Resource Status Codes\n\nWhen assigning and retrieving resources in projects, a `status` attribute\nis returned that indicates if a resource was successfully retrieved or\nassigned. The status codes can be one of the following:\n\nStatus Code        | Explanation\n-------------------|------------\n`ok`               | There was no problem retrieving or assigning a resource.\n`not_found`        | The resource was not found.\n`assigned`         | The resource was successfully assigned.\n`already_assigned` | The resource was already assigned.\n`service_down`     | There was a problem retrieving or assigning a resource. Please try again."
     },
@@ -343,6 +347,7 @@
         "NFS Actions",
         "Organizations",
         "Partner Network Connect",
+        "Product Catalog [Public Preview]",
         "Project Resources",
         "Projects",
         "Regions",
@@ -22862,6 +22867,212 @@
         ]
       }
     },
+    "/v2/catalog/products": {
+      "get": {
+        "operationId": "catalog_list_products",
+        "summary": "List Products for a SKU",
+        "description": "To get the current prices for one SKU, send a GET request to\n`/v2/catalog/products?sku=$SKU`.\n\nOnly prices in effect now are returned.\n",
+        "tags": [
+          "Product Catalog [Public Preview]"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sku"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/products"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/catalog_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl \"https://api.digitalocean.com/v2/catalog/products?sku=1-DR-DROPL-00700\""
+          },
+          {
+            "lang": "Python",
+            "source": "import os\nfrom pydo import Client\n\nclient = Client(token=os.environ.get(\"DIGITALOCEAN_TOKEN\"))\n\nresp = client.catalog.list_products(sku=\"1-DR-DROPL-00700\")"
+          }
+        ],
+        "security": []
+      }
+    },
+    "/v2/catalog/product-groups": {
+      "get": {
+        "operationId": "catalog_list_product_groups",
+        "summary": "List Product Groups",
+        "description": "To list the product groups, send a GET request to `/v2/catalog/product-groups`.\n\nGroups form a tree: a group with a `parent_id` belongs to that group. Use a group's\n`id` to [search its SKUs](#operation/catalog_list_group_skus), and its\n`searchable_attributes` to see which filters that search accepts.\n",
+        "tags": [
+          "Product Catalog [Public Preview]"
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/product_groups"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/catalog_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl \"https://api.digitalocean.com/v2/catalog/product-groups\""
+          },
+          {
+            "lang": "Python",
+            "source": "import os\nfrom pydo import Client\n\nclient = Client(token=os.environ.get(\"DIGITALOCEAN_TOKEN\"))\n\nresp = client.catalog.list_product_groups()"
+          }
+        ],
+        "security": []
+      }
+    },
+    "/v2/catalog/product-groups/{group_id}/skus": {
+      "get": {
+        "operationId": "catalog_list_group_skus",
+        "summary": "Search SKUs in a Product Group",
+        "description": "To search the SKUs in a product group, send a GET request to\n`/v2/catalog/product-groups/$GROUP_ID/skus`.\n\nThe search includes SKUs in the group's child groups too. With no query\nparameters, every SKU in the group is returned, 20 at a time.\n",
+        "tags": [
+          "Product Catalog [Public Preview]"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/group_id"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          },
+          {
+            "$ref": "#/components/parameters/max_monthly_price"
+          },
+          {
+            "$ref": "#/components/parameters/skus"
+          },
+          {
+            "$ref": "#/components/parameters/parameters_page_size"
+          },
+          {
+            "$ref": "#/components/parameters/parameters_page_token"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/skus"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/catalog_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -G \"https://api.digitalocean.com/v2/catalog/product-groups/droplet-dedicated-amd/skus\" \\\n  --data-urlencode \"filter=vcpu>=32\" \\\n  --data-urlencode \"filter=disk_gb>=50\" \\\n  --data-urlencode \"max_monthly_price=900\" \\\n  --data-urlencode \"page_size=1\""
+          },
+          {
+            "lang": "Python",
+            "source": "import os\nfrom pydo import Client\n\nclient = Client(token=os.environ.get(\"DIGITALOCEAN_TOKEN\"))\n\nresp = client.catalog.list_group_skus(\n    group_id=\"droplet-dedicated-amd\",\n    filter=[\"vcpu>=32\", \"disk_gb>=50\"],\n    max_monthly_price=\"900\",\n    page_size=1,\n)"
+          }
+        ],
+        "security": []
+      }
+    },
+    "/v2/catalog/skus": {
+      "get": {
+        "operationId": "catalog_list_skus",
+        "summary": "Search All SKUs",
+        "description": "To search every SKU in the catalog, send a GET request to `/v2/catalog/skus`.\n\nThis works like [Search SKUs in a Product Group](#operation/catalog_list_group_skus),\nbut across all groups. A `filter` can use any attribute that is searchable in at\nleast one group.\n",
+        "tags": [
+          "Product Catalog [Public Preview]"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/filter"
+          },
+          {
+            "$ref": "#/components/parameters/max_monthly_price"
+          },
+          {
+            "$ref": "#/components/parameters/skus"
+          },
+          {
+            "$ref": "#/components/parameters/parameters_page_size"
+          },
+          {
+            "$ref": "#/components/parameters/parameters_page_token"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/skus"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/catalog_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl \"https://api.digitalocean.com/v2/catalog/skus?skus=1-DR-DROPL-00700&skus=1-DR-DROPL-00701\""
+          },
+          {
+            "lang": "Python",
+            "source": "import os\nfrom pydo import Client\n\nclient = Client(token=os.environ.get(\"DIGITALOCEAN_TOKEN\"))\n\nresp = client.catalog.list_skus(skus=[\"1-DR-DROPL-00700\", \"1-DR-DROPL-00701\"])"
+          }
+        ],
+        "security": []
+      }
+    },
     "/v2/databases/options": {
       "get": {
         "operationId": "databases_list_options",
@@ -22971,7 +23182,7 @@
       "post": {
         "operationId": "databases_create_cluster",
         "summary": "Create a New Database Cluster",
-        "description": "To create a database cluster, send a POST request to `/v2/databases`. To see a list  of options for each engine, such as available regions, size slugs, and versions, send a GET request to the `/v2/databases/options` endpoint. The available sizes for  the `storage_size_mib` field depends on the cluster's size. To see a list of available sizes, see [Managed Database Pricing](https://www.digitalocean.com/pricing/managed-databases).\n\nThe create response returns a JSON object with a key called `database`. The value of this is an object that contains the standard attributes associated with a database cluster. The initial value of the database cluster's `status` attribute is `creating`. When the cluster is ready to receive traffic, this changes to `online`.\n\nThe embedded `connection` and `private_connection` objects contains the information needed to access the database cluster. For multi-node clusters, the `standby_connection` and `standby_private_connection` objects contain the information needed to connect to the cluster's standby node(s).\n\nDigitalOcean managed PostgreSQL and MySQL database clusters take automated daily backups. To create a new database cluster based on a backup of an existing cluster, send a POST request to `/v2/databases`. In addition to the standard database cluster attributes, the JSON body must include a key named `backup_restore` with the name of the original database cluster and the timestamp of the backup to be restored. Creating a database from a backup is the same as forking a database in the control panel.\n\nPostgreSQL and MySQL Advanced Edition clusters can be provisioned by setting `engine` to `advanced_pg` or `advanced_mysql`. Advanced Edition clusters are currently in public preview and target highly available workloads. `advanced_pg` supports 1-, 2-, and 3-node deployments; `advanced_mysql` only supports 1- and 3-node deployments. See the [PostgreSQL Advanced Edition](https://docs.digitalocean.com/products/databases/postgresql/how-to/use-advanced-edition-clusters/) and [MySQL Advanced Edition](https://docs.digitalocean.com/products/databases/mysql/how-to/use-advanced-edition-clusters/) documentation for the feature differences vs. Standard Edition and current preview limitations.\n\nNote: Caching cluster creates are no longer supported as of 2025-04-30T00:00:00Z. Backups are also not supported for Caching or Valkey clusters.",
+        "description": "To create a database cluster, send a POST request to `/v2/databases`. To see a list  of options for each engine, such as available regions, size slugs, and versions, send a GET request to the `/v2/databases/options` endpoint. The available sizes for  the `storage_size_mib` field depends on the cluster's size. To see a list of available sizes, see [Managed Database Pricing](https://www.digitalocean.com/pricing/managed-databases).\n\nThe create response returns a JSON object with a key called `database`. The value of this is an object that contains the standard attributes associated with a database cluster. The initial value of the database cluster's `status` attribute is `creating`. When the cluster is ready to receive traffic, this changes to `online`.\n\nThe embedded `connection` and `private_connection` objects contains the information needed to access the database cluster. For multi-node clusters, the `standby_connection` and `standby_private_connection` objects contain the information needed to connect to the cluster's standby node(s).\n\nDigitalOcean managed PostgreSQL and MySQL database clusters take automated daily backups. To create a new database cluster based on a backup of an existing cluster, send a POST request to `/v2/databases`. In addition to the standard database cluster attributes, the JSON body must include a key named `backup_restore` with the name of the original database cluster and the timestamp of the backup to be restored. Creating a database from a backup is the same as forking a database in the control panel.\n\nPostgreSQL and MySQL Advanced Edition clusters can be provisioned by setting `engine` to `advanced_pg` or `advanced_mysql`. Advanced Edition clusters target highly available workloads. `advanced_pg` supports 1-, 2-, and 3-node deployments; `advanced_mysql` only supports 1- and 3-node deployments. See the [PostgreSQL Advanced Edition](https://docs.digitalocean.com/products/databases/postgresql/how-to/use-advanced-edition-clusters/) and [MySQL Advanced Edition](https://docs.digitalocean.com/products/databases/mysql/how-to/use-advanced-edition-clusters/) documentation for the feature differences vs. Standard Edition.\n\nNote: Caching cluster creates are no longer supported as of 2025-04-30T00:00:00Z. Backups are also not supported for Caching or Valkey clusters.",
         "tags": [
           "Databases"
         ],
@@ -23098,7 +23309,7 @@
                     "engine": "advanced_pg",
                     "version": "18",
                     "region": "nyc3",
-                    "size": "db-s-2vcpu-4gb",
+                    "size": "gd-2vcpu-8gb",
                     "num_nodes": 3,
                     "storage_size_mib": 61440,
                     "tags": [
@@ -23112,7 +23323,7 @@
                     "engine": "advanced_mysql",
                     "version": "8.4.8",
                     "region": "nyc3",
-                    "size": "db-s-2vcpu-4gb",
+                    "size": "gd-2vcpu-8gb",
                     "num_nodes": 3,
                     "storage_size_mib": 61440,
                     "tags": [
@@ -50867,10 +51078,10 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/parameters_page_size"
+            "$ref": "#/components/parameters/parameters_page_size-2"
           },
           {
-            "$ref": "#/components/parameters/parameters_page_token"
+            "$ref": "#/components/parameters/parameters_page_token-2"
           },
           {
             "$ref": "#/components/parameters/state"
@@ -51092,10 +51303,10 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/parameters_page_size"
+            "$ref": "#/components/parameters/parameters_page_size-2"
           },
           {
-            "$ref": "#/components/parameters/parameters_page_token"
+            "$ref": "#/components/parameters/parameters_page_token-2"
           },
           {
             "$ref": "#/components/parameters/workspace_state"
@@ -51340,10 +51551,10 @@
         ],
         "parameters": [
           {
-            "$ref": "#/components/parameters/parameters_page_size"
+            "$ref": "#/components/parameters/parameters_page_size-2"
           },
           {
-            "$ref": "#/components/parameters/parameters_page_token"
+            "$ref": "#/components/parameters/parameters_page_token-2"
           }
         ],
         "responses": {
@@ -51674,10 +51885,10 @@
             "$ref": "#/components/parameters/template_id"
           },
           {
-            "$ref": "#/components/parameters/parameters_page_size"
+            "$ref": "#/components/parameters/parameters_page_size-2"
           },
           {
-            "$ref": "#/components/parameters/parameters_page_token"
+            "$ref": "#/components/parameters/parameters_page_token-2"
           }
         ],
         "responses": {
@@ -51785,10 +51996,10 @@
             "$ref": "#/components/parameters/filter_sandbox_id"
           },
           {
-            "$ref": "#/components/parameters/parameters_page_size"
+            "$ref": "#/components/parameters/parameters_page_size-2"
           },
           {
-            "$ref": "#/components/parameters/parameters_page_token"
+            "$ref": "#/components/parameters/parameters_page_token-2"
           }
         ],
         "responses": {
@@ -76791,6 +77002,95 @@
         "example": "2025-01-31",
         "required": true
       },
+      "sku": {
+        "name": "sku",
+        "description": "The SKU to look up, formatted as `1-XX-XXXXX-XXXXX`. Pass exactly one.",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "1-DR-DROPL-00700"
+      },
+      "group_id": {
+        "name": "group_id",
+        "description": "The `id` of a product group, as returned by the [List Product Groups](#operation/catalog_list_product_groups) endpoint.",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "example": "droplet-dedicated-amd"
+      },
+      "filter": {
+        "name": "filter",
+        "description": "Only return SKUs whose attribute matches. Written as name, operator and value, such\nas `vcpu>=32` or `gpu_model=nvidia_h100`. Operators are `=`, `>`, `>=`, `<` and `<=`.\n`=` compares text without regard to case; the other operators need a number.\n\nRepeat the parameter to combine filters; a SKU must match all of them. Up to 20\nfilters are allowed. Only attributes listed in the group's\n`searchable_attributes` can be used.",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "style": "form",
+        "explode": true,
+        "example": [
+          "vcpu>=32",
+          "disk_gb>=50"
+        ]
+      },
+      "max_monthly_price": {
+        "name": "max_monthly_price",
+        "description": "Only return prices whose `monthly_cap` is at or below this amount. SKUs left with no prices are not returned.",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "example": "900"
+      },
+      "skus": {
+        "name": "skus",
+        "description": "Only return these SKUs, formatted as `1-XX-XXXXX-XXXXX`. Repeat the parameter for each SKU, up to 100.",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "style": "form",
+        "explode": true,
+        "example": [
+          "1-DR-DROPL-00700",
+          "1-DR-DROPL-00701"
+        ]
+      },
+      "parameters_page_size": {
+        "name": "page_size",
+        "description": "Number of SKUs to return per page.",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        },
+        "example": 20
+      },
+      "parameters_page_token": {
+        "name": "page_token",
+        "description": "The `next_page_token` from the previous response. Leave it out to get the first page.",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "string"
+        },
+        "example": "eyJvZmZzZXQiOjF9"
+      },
       "tag_name": {
         "in": "query",
         "name": "tag_name",
@@ -78692,7 +78992,7 @@
         },
         "example": "f47ac10b-58cc-4372-a567-0e02b2c3d479"
       },
-      "parameters_page_size": {
+      "parameters_page_size-2": {
         "in": "query",
         "name": "page_size",
         "required": false,
@@ -78704,7 +79004,7 @@
         },
         "example": 50
       },
-      "parameters_page_token": {
+      "parameters_page_token-2": {
         "in": "query",
         "name": "page_token",
         "required": false,
@@ -93933,6 +94233,345 @@
           }
         }
       },
+      "attribute": {
+        "type": "object",
+        "description": "A property of a SKU, such as its vCPU count or memory.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Name of the attribute.",
+            "example": "memory_gb"
+          },
+          "value": {
+            "type": "string",
+            "description": "Value of the attribute.",
+            "example": "64"
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unit of the value. Left out when the value has no unit.",
+            "example": "GIB"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ]
+      },
+      "price": {
+        "type": "object",
+        "description": "One way a product is charged.",
+        "properties": {
+          "unit": {
+            "type": "string",
+            "description": "What `rate` is charged per, such as `ITEM_PER_HOUR` or `GIB`.",
+            "example": "ITEM_PER_SECOND"
+          },
+          "rate": {
+            "type": "string",
+            "description": "Price per `unit`.",
+            "example": "0.000322632915"
+          },
+          "min_amount": {
+            "type": "string",
+            "description": "The least you are charged for this price in a month.",
+            "example": "0.01"
+          },
+          "max_amount": {
+            "type": "string",
+            "description": "The most you are charged for this price in a month.",
+            "example": "864.14"
+          },
+          "min_usage": {
+            "type": "string",
+            "description": "The least usage that is charged, in `unit`.",
+            "example": "60"
+          },
+          "max_usage": {
+            "type": "string",
+            "description": "The most usage that is charged in a month, in `unit`.",
+            "example": "2678400"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Currency of the amounts.",
+            "example": "USD"
+          },
+          "price_attributes": {
+            "type": "array",
+            "description": "Properties that tell apart the prices of a product that has more than one.",
+            "items": {
+              "$ref": "#/components/schemas/attribute"
+            }
+          },
+          "scaled_rate": {
+            "type": "string",
+            "description": "The rate charged now. Usually the same as `rate`.",
+            "example": "0.000322632915"
+          },
+          "scaled_max_amount": {
+            "type": "string",
+            "description": "The monthly maximum charged now. Usually the same as `max_amount`.",
+            "example": "864.14"
+          }
+        },
+        "required": [
+          "unit",
+          "rate",
+          "currency",
+          "price_attributes"
+        ]
+      },
+      "allowance": {
+        "type": "object",
+        "description": "Free usage that comes with a product.",
+        "properties": {
+          "allowance_id": {
+            "type": "string",
+            "description": "Identifier of the allowance.",
+            "example": "DROPLET_BANDWIDTH"
+          },
+          "quantity": {
+            "type": "string",
+            "description": "How much free usage is included, in `unit`.",
+            "example": "9000"
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unit of `quantity`.",
+            "example": "GIB"
+          }
+        },
+        "required": [
+          "quantity",
+          "unit"
+        ]
+      },
+      "product": {
+        "type": "object",
+        "description": "A product as it is sold today.",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "description": "The product's billing identifier.",
+            "example": "1-DR-DROPL-00700"
+          },
+          "display_name": {
+            "type": "string",
+            "description": "Name of the product.",
+            "example": "v5 General Purpose"
+          },
+          "category": {
+            "type": "string",
+            "description": "Type of product, such as `IAAS`, `PAAS` or `SAAS`.",
+            "example": "IAAS"
+          },
+          "prices": {
+            "type": "array",
+            "description": "How the product is charged. A product can be charged in more than one way.",
+            "items": {
+              "$ref": "#/components/schemas/price"
+            }
+          },
+          "allowances": {
+            "type": "array",
+            "description": "Free usage that comes with the product.",
+            "items": {
+              "$ref": "#/components/schemas/allowance"
+            }
+          },
+          "attributes": {
+            "type": "array",
+            "description": "Properties of the product.",
+            "items": {
+              "$ref": "#/components/schemas/attribute"
+            }
+          },
+          "product_group_id": {
+            "type": "string",
+            "description": "The `id` of the product group this product belongs to. Left out when it has no group.",
+            "example": "droplet-dedicated-amd"
+          }
+        },
+        "required": [
+          "sku",
+          "display_name",
+          "category",
+          "prices",
+          "allowances",
+          "attributes"
+        ]
+      },
+      "terms": {
+        "type": "string",
+        "description": "Legal notes that apply to every price returned.",
+        "example": "All prices are exclusive of applicable taxes. This API is currently in Public Preview."
+      },
+      "product_group": {
+        "type": "object",
+        "description": "A group of related SKUs, such as Droplets or GPU Droplets.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The group's identifier. Use it as `group_id` when searching SKUs.",
+            "example": "droplet-dedicated-amd"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the group.",
+            "example": "Dedicated AMD"
+          },
+          "parent_id": {
+            "type": "string",
+            "description": "The `id` of the group this group belongs to. Left out for top-level groups.",
+            "example": "droplets"
+          },
+          "searchable_attributes": {
+            "type": "array",
+            "description": "Attribute names that can be used in `filter` when searching this group.",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "cpu_type",
+              "disk_gb",
+              "memory_gb",
+              "network_throughput_gbps",
+              "plan_family",
+              "vcpu"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "searchable_attributes"
+        ]
+      },
+      "product_group_ref": {
+        "type": "object",
+        "description": "Identifies a product group.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The group's identifier.",
+            "example": "droplet-dedicated-amd"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name of the group.",
+            "example": "Dedicated AMD"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "catalog_price": {
+        "type": "object",
+        "description": "One way a SKU is charged.",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "Currency of the amounts.",
+            "example": "USD"
+          },
+          "unit": {
+            "type": "string",
+            "description": "What `rate` is charged per, such as `ITEM_PER_HOUR` or `GIB`.",
+            "example": "ITEM_PER_SECOND"
+          },
+          "rate": {
+            "type": "string",
+            "description": "Price per `unit`.",
+            "example": "0.000322632915"
+          },
+          "monthly_cap": {
+            "type": "string",
+            "description": "The most you are charged for this price in a month. Left out when there is no cap.",
+            "example": "864.14"
+          }
+        },
+        "required": [
+          "currency",
+          "unit",
+          "rate"
+        ]
+      },
+      "catalog_allowance": {
+        "type": "object",
+        "description": "Free usage that comes with a SKU.",
+        "properties": {
+          "quantity": {
+            "type": "string",
+            "description": "How much free usage is included, in `unit`.",
+            "example": "9000"
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unit of `quantity`.",
+            "example": "GIB"
+          }
+        },
+        "required": [
+          "quantity",
+          "unit"
+        ]
+      },
+      "catalog_sku": {
+        "type": "object",
+        "description": "A SKU with its attributes and current prices.",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "description": "The SKU's billing identifier.",
+            "example": "1-DR-DROPL-00700"
+          },
+          "display_name": {
+            "type": "string",
+            "description": "Name of the SKU.",
+            "example": "v5 General Purpose"
+          },
+          "group": {
+            "description": "The most specific product group the SKU belongs to.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/product_group_ref"
+              }
+            ]
+          },
+          "attributes": {
+            "type": "array",
+            "description": "Properties of the SKU, sorted by name.",
+            "items": {
+              "$ref": "#/components/schemas/attribute"
+            }
+          },
+          "prices": {
+            "type": "array",
+            "description": "How the SKU is charged.",
+            "items": {
+              "$ref": "#/components/schemas/catalog_price"
+            }
+          },
+          "allowances": {
+            "type": "array",
+            "description": "Free usage that comes with the SKU.",
+            "items": {
+              "$ref": "#/components/schemas/catalog_allowance"
+            }
+          }
+        },
+        "required": [
+          "sku",
+          "display_name",
+          "group",
+          "attributes",
+          "prices",
+          "allowances"
+        ]
+      },
       "database_region_options": {
         "type": "object",
         "properties": {
@@ -94678,7 +95317,7 @@
               "advanced_pg",
               "advanced_mysql"
             ],
-            "description": "A slug representing the database engine used for the cluster. The possible values are: \"pg\" for PostgreSQL, \"mysql\" for MySQL, \"redis\" for Caching, \"mongodb\" for MongoDB, \"kafka\" for Kafka, \"opensearch\" for OpenSearch, \"valkey\" for Valkey, \"advanced_pg\" for PostgreSQL Advanced Edition, and \"advanced_mysql\" for MySQL Advanced Edition. Advanced Edition engines are currently in public preview."
+            "description": "A slug representing the database engine used for the cluster. The possible values are: \"pg\" for PostgreSQL, \"mysql\" for MySQL, \"redis\" for Caching, \"mongodb\" for MongoDB, \"kafka\" for Kafka, \"opensearch\" for OpenSearch, \"valkey\" for Valkey, \"advanced_pg\" for PostgreSQL Advanced Edition, and \"advanced_mysql\" for MySQL Advanced Edition."
           },
           "version": {
             "type": "string",
@@ -94862,7 +95501,7 @@
           "storage_size_mib": {
             "type": "integer",
             "example": 61440,
-            "description": "Additional storage added to the cluster, in MiB. If null, no additional storage is added to the cluster, beyond what is provided as a base amount from the 'size' and any previously added additional storage."
+            "description": "Total storage allocated to the cluster, in MiB, including the base amount provided by the 'size'. The value must fall within the storage range for the cluster's plan."
           },
           "metrics_endpoints": {
             "type": "array",
@@ -94964,7 +95603,7 @@
               "advanced_pg",
               "advanced_mysql"
             ],
-            "description": "A slug representing the database engine used for the cluster. The possible values are: \"pg\" for PostgreSQL, \"mysql\" for MySQL, \"redis\" for Caching, \"mongodb\" for MongoDB, \"kafka\" for Kafka, \"opensearch\" for OpenSearch, \"valkey\" for Valkey, \"advanced_pg\" for PostgreSQL Advanced Edition, and \"advanced_mysql\" for MySQL Advanced Edition. Advanced Edition engines are currently in public preview."
+            "description": "A slug representing the database engine used for the cluster. The possible values are: \"pg\" for PostgreSQL, \"mysql\" for MySQL, \"redis\" for Caching, \"mongodb\" for MongoDB, \"kafka\" for Kafka, \"opensearch\" for OpenSearch, \"valkey\" for Valkey, \"advanced_pg\" for PostgreSQL Advanced Edition, and \"advanced_mysql\" for MySQL Advanced Edition."
           },
           "version": {
             "type": "string",
@@ -95148,7 +95787,7 @@
           "storage_size_mib": {
             "type": "integer",
             "example": 61440,
-            "description": "Additional storage added to the cluster, in MiB. If null, no additional storage is added to the cluster, beyond what is provided as a base amount from the 'size' and any previously added additional storage."
+            "description": "Total storage allocated to the cluster, in MiB, including the base amount provided by the 'size'. The value must fall within the storage range for the cluster's plan."
           },
           "metrics_endpoints": {
             "type": "array",
@@ -97098,7 +97737,7 @@
           "storage_size_mib": {
             "type": "integer",
             "example": 61440,
-            "description": "Additional storage added to the cluster, in MiB. If null, no additional storage is added to the cluster, beyond what is provided as a base amount from the 'size' and any previously added additional storage."
+            "description": "Total storage allocated to the cluster, in MiB, including the base amount provided by the 'size'. The value must fall within the storage range for the cluster's plan."
           }
         },
         "required": [
@@ -133068,6 +133707,325 @@
               "total_items": 2,
               "total_pages": 1,
               "current_page": 1
+            }
+          }
+        }
+      },
+      "products": {
+        "description": "The products for the SKU, under the `products` key. The list is empty when the SKU doesn't exist or isn't for sale.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "products": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/product"
+                  }
+                },
+                "terms": {
+                  "$ref": "#/components/schemas/terms"
+                }
+              },
+              "required": [
+                "products",
+                "terms"
+              ]
+            },
+            "example": {
+              "products": [
+                {
+                  "sku": "1-DR-DROPL-00700",
+                  "display_name": "v5 General Purpose",
+                  "category": "IAAS",
+                  "prices": [
+                    {
+                      "unit": "ITEM_PER_SECOND",
+                      "rate": "0.000322632915",
+                      "min_amount": "0.01",
+                      "max_amount": "864.14",
+                      "min_usage": "60",
+                      "max_usage": "2678400",
+                      "currency": "USD",
+                      "price_attributes": [],
+                      "scaled_rate": "0.000322632915",
+                      "scaled_max_amount": "864.14"
+                    }
+                  ],
+                  "allowances": [
+                    {
+                      "allowance_id": "DROPLET_BANDWIDTH",
+                      "quantity": "9000",
+                      "unit": "GIB"
+                    }
+                  ],
+                  "attributes": [
+                    {
+                      "name": "network_throughput_gbps",
+                      "value": "32"
+                    },
+                    {
+                      "name": "plan_family",
+                      "value": "General Purpose"
+                    },
+                    {
+                      "name": "cpu_type",
+                      "value": "Dedicated"
+                    },
+                    {
+                      "name": "disk_gb",
+                      "value": "50",
+                      "unit": "GIB"
+                    },
+                    {
+                      "name": "memory_gb",
+                      "value": "64",
+                      "unit": "GIB"
+                    },
+                    {
+                      "name": "vcpu",
+                      "value": "32"
+                    }
+                  ],
+                  "product_group_id": "droplet-dedicated-amd"
+                }
+              ],
+              "terms": "All prices are exclusive of applicable taxes. This API is currently in Public Preview."
+            }
+          }
+        }
+      },
+      "catalog_unavailable": {
+        "description": "The catalog can't be read right now. Try again shortly.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            },
+            "example": {
+              "id": "service_unavailable",
+              "message": "product catalog is unavailable"
+            }
+          }
+        }
+      },
+      "product_groups": {
+        "description": "The product groups, under the `groups` key. Every group comes after the group it belongs to.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/product_group"
+                  }
+                },
+                "terms": {
+                  "$ref": "#/components/schemas/terms"
+                }
+              },
+              "required": [
+                "groups",
+                "terms"
+              ]
+            },
+            "example": {
+              "groups": [
+                {
+                  "id": "compute",
+                  "name": "Compute",
+                  "searchable_attributes": [
+                    "cpu_generation",
+                    "cpu_type",
+                    "disk_gb",
+                    "memory_gb",
+                    "network_throughput_gbps",
+                    "plan_family",
+                    "size_slug",
+                    "vcpu"
+                  ]
+                },
+                {
+                  "id": "droplets",
+                  "name": "Droplets",
+                  "parent_id": "compute",
+                  "searchable_attributes": [
+                    "cpu_type",
+                    "disk_gb",
+                    "memory_gb",
+                    "network_throughput_gbps",
+                    "plan_family",
+                    "size_slug",
+                    "vcpu"
+                  ]
+                },
+                {
+                  "id": "droplet-dedicated-amd",
+                  "name": "Dedicated AMD",
+                  "parent_id": "droplets",
+                  "searchable_attributes": [
+                    "cpu_type",
+                    "disk_gb",
+                    "memory_gb",
+                    "network_throughput_gbps",
+                    "plan_family",
+                    "vcpu"
+                  ]
+                }
+              ],
+              "terms": "All prices are exclusive of applicable taxes. This API is currently in Public Preview."
+            }
+          }
+        }
+      },
+      "skus": {
+        "description": "One page of matching SKUs, sorted by SKU, under the `skus` key.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "description": "The searched group. Left out when searching the whole catalog.",
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/product_group_ref"
+                    }
+                  ]
+                },
+                "skus": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/catalog_sku"
+                  }
+                },
+                "total_count": {
+                  "type": "integer",
+                  "description": "Number of matching SKUs across all pages.",
+                  "example": 2
+                },
+                "next_page_token": {
+                  "type": "string",
+                  "description": "Pass as `page_token` to get the next page. Left out on the last page.",
+                  "example": "eyJvZmZzZXQiOjF9"
+                },
+                "terms": {
+                  "$ref": "#/components/schemas/terms"
+                }
+              },
+              "required": [
+                "skus",
+                "total_count",
+                "terms"
+              ]
+            },
+            "example": {
+              "group": {
+                "id": "droplet-dedicated-amd",
+                "name": "Dedicated AMD"
+              },
+              "skus": [
+                {
+                  "sku": "1-DR-DROPL-00700",
+                  "display_name": "v5 General Purpose",
+                  "group": {
+                    "id": "droplet-dedicated-amd",
+                    "name": "Dedicated AMD"
+                  },
+                  "attributes": [
+                    {
+                      "name": "cpu_type",
+                      "value": "Dedicated"
+                    },
+                    {
+                      "name": "disk_gb",
+                      "value": "50",
+                      "unit": "GIB"
+                    },
+                    {
+                      "name": "memory_gb",
+                      "value": "64",
+                      "unit": "GIB"
+                    },
+                    {
+                      "name": "network_throughput_gbps",
+                      "value": "32"
+                    },
+                    {
+                      "name": "plan_family",
+                      "value": "General Purpose"
+                    },
+                    {
+                      "name": "vcpu",
+                      "value": "32"
+                    }
+                  ],
+                  "prices": [
+                    {
+                      "currency": "USD",
+                      "unit": "ITEM_PER_SECOND",
+                      "rate": "0.000322632915",
+                      "monthly_cap": "864.14"
+                    }
+                  ],
+                  "allowances": [
+                    {
+                      "quantity": "9000",
+                      "unit": "GIB"
+                    }
+                  ]
+                }
+              ],
+              "total_count": 2,
+              "next_page_token": "eyJvZmZzZXQiOjF9",
+              "terms": "All prices are exclusive of applicable taxes. This API is currently in Public Preview."
             }
           }
         }
