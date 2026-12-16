@@ -193,7 +193,7 @@
     },
     {
       "name": "Product Catalog [Public Preview]",
-      "description": "The product catalog endpoints list what DigitalOcean sells and what it costs.\n\nProducts are organized into product groups, such as Droplets. A product is\nidentified by its SKU, such as `1-DR-DROPL-00700`. To find prices:\n\n1. [List the product groups](#operation/catalog_list_product_groups).\n2. [Search a group's SKUs](#operation/catalog_list_group_skus), optionally\n   filtering by attributes such as vCPU count or monthly price.\n3. [Get a SKU's full pricing](#operation/catalog_list_products).\n\nPrices exclude taxes. These endpoints are in\n[public preview](https://docs.digitalocean.com/platform/product-lifecycle/)\nand subject to the\n[Terms of Service](https://www.digitalocean.com/legal/terms-of-service-agreement/)."
+      "description": "The product catalog endpoints list what DigitalOcean sells and what it costs.\n\nProducts are organized into product groups, such as Droplets. A product is\nidentified by its SKU, such as `1-DR-DROPL-00700`. To find prices:\n\n1. [List the product groups](#operation/catalog_list_product_groups).\n2. [Search a group's SKUs](#operation/catalog_list_group_skus), optionally\n   filtering by attributes such as vCPU count or monthly price.\n3. [Get a SKU's full pricing](#operation/catalog_list_products).\n\nEach group has an `id`, a `name`, the `parent_id` of the group it belongs to,\nand the `searchable_attributes` its SKUs can be filtered by. SKUs and products\nrefer to their most specific group by its `id`.\n\nPrices are charged per `unit`:\n\n| Unit | Charged per |\n| --- | --- |\n| `ITEM` | Item, such as a request or token |\n| `ITEM_PER_HOUR`, `ITEM_PER_SECOND` | Item per hour or second of use |\n| `GB`, `GIB` | Gigabyte or gibibyte |\n| `GB_PER_HOUR`, `GIB_PER_HOUR` | Gigabyte or gibibyte per hour |\n| `GB_PER_SECOND`, `GIB_PER_SECOND`, `MB_PER_SECOND` | Gigabyte, gibibyte or megabyte per second |\n| `GIB_SECOND`, `BYTE_SECOND`, `UNIT_SECOND` | Gibibyte, byte or unit, such as a vCPU, multiplied by seconds of use |\n| `PERCENTAGE_PER_ITEM`, `PERCENTAGE_PER_HOUR` | Percentage of another item's price, per item or per hour |\n| `UPFRONT` | One payment up front |\n| `HOURS`, `SECONDS`, `MINUTES` | Hour, second or minute |\n\nMore units may be added.\n\nThese endpoints don't need authentication and ignore any token that is sent.\nResponses don't include rate limit headers; after a `429`, wait for the number\nof seconds in `retry-after` before trying again.\n\nPrices exclude taxes. These endpoints are in\n[public preview](https://docs.digitalocean.com/platform/product-lifecycle/)\nand subject to the\n[Terms of Service](https://www.digitalocean.com/legal/terms-of-service-agreement/)."
     },
     {
       "name": "Project Resources",
@@ -644,7 +644,7 @@
       "post": {
         "operationId": "providerCredentials_create",
         "summary": "Create a Provider Credential",
-        "description": "Stores an API key or OAuth client for a catalog provider that supports that\ncredential type. Secret material is write-only. Only you can see and use the\ncredential unless you share it with your team using `reusable_by_team`.\n\nTo use an API key, first create this credential, then create a connection for\nthe same provider with `credential.team_credential.credential_id` set to the\nreturned `credential.id`. That connection becomes active without OAuth consent.\nIts `user_id` must match the session's `actor_id`.\n\nCreating a credential does not replace existing credentials or connections.\nA duplicate display name for the same provider returns 409.",
+        "description": "Stores an API key or OAuth client for a catalog provider that supports that\ncredential type. Secret material is write-only. Only you can see and use the\ncredential unless you share it with your team using `reusable_by_team`.\n\nTo use an API key, first create this credential, then create a connection for\nthe same provider with `credential.team_credential.credential_id` set to the\nreturned `credential.id`. That connection becomes active without OAuth consent.\nIts `user_id` must match the session's `actor_id`.\n\nCreating a credential does not replace existing credentials or connections.\nA duplicate display name for the same provider returns 409. Registering an\nOAuth client ID that is already in use also returns 409. To use a different\ncallback URL alongside an existing credential, register a second OAuth client\nunder a new display name.",
         "tags": [
           "Action Gateway"
         ],
@@ -998,7 +998,7 @@
       "post": {
         "operationId": "connections_create",
         "summary": "Create a Connection",
-        "description": "Connects a user (`user_id`) to a provider or registered MCP server. OAuth connections start\npending and return `authorization` with a consent URL; poll `GET /v2/action-gateway/connections/{id}`\nuntil `status` is `active` or `expired`. Connections using a team API-key credential (registered\nvia `POST /v2/action-gateway/provider-credentials` and referenced by\n`credential.team_credential.credential_id`), a `user_api_key` MCP server (`api_key`), or `none`\nbecome active immediately.\n\nBy default, each DigitalOcean user holds one connection per provider and `user_id`; creating\nanother while one exists (including `pending` or `expired`) returns 409. Reconnect an existing\nconnection to resume or restart authorization, or `PATCH` it to change configuration. When\nmultiple connections are enabled for your account, private connections always create a new record\n(up to 10 per provider and `user_id`); team-shared connections remain one per provider and\n`user_id`.",
+        "description": "Connects a user (`user_id`) to a provider or registered MCP server. OAuth connections start\npending and return `authorization`:\n- For DigitalOcean-hosted consent, show the user `authorization.connect_url` and\n  `authorization.verification_code`, then poll `GET /v2/action-gateway/connections/{id}` until\n  `status` is `active` or `expired`.\n- For an OAuth credential with a custom callback URL, save `connection.id` and\n  `authorization.state` in the user's server-side session, redirect them to\n  `authorization.authorization_url`, and complete the connection from your callback with\n  `POST /v2/action-gateway/connections/{id}/authorization/complete`.\n\nConnections using a team API-key credential (registered via\n`POST /v2/action-gateway/provider-credentials` and referenced by\n`credential.team_credential.credential_id`), a `user_api_key` MCP server (`api_key`), or `none`\nbecome active immediately.\n\nBy default, each DigitalOcean user holds one connection per provider and `user_id`; creating\nanother while one exists (including `pending` or `expired`) returns 409. Use the existing\nconnection ID with `POST /v2/action-gateway/connections/{id}/reconnect` for DigitalOcean-hosted\nconsent, `POST /v2/action-gateway/connections/{id}/authorization/start` for your own callback,\nor `PATCH /v2/action-gateway/connections/{id}` to change configuration. When multiple connections\nare enabled for your account, private connections always create a new record (up to 10 per\nprovider and `user_id`); team-shared connections remain one per provider and `user_id`.",
         "tags": [
           "Action Gateway"
         ],
@@ -1023,6 +1023,21 @@
                     },
                     "credential": {
                       "digitalocean_oauth": {}
+                    }
+                  }
+                },
+                "custom_callback": {
+                  "summary": "Connect using your GitHub OAuth app and callback URL",
+                  "value": {
+                    "provider": "github",
+                    "user_id": "user-123",
+                    "scopes": [
+                      "read:user"
+                    ],
+                    "credential": {
+                      "team_credential": {
+                        "credential_id": "8d6f2b1a-3c4e-4d5f-9a8b-7c6d5e4f3a2b"
+                      }
                     }
                   }
                 },
@@ -1573,6 +1588,335 @@
           {
             "bearer_auth": [
               "action_gateway:delete"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/action-gateway/connections/{id}/reconnect": {
+      "post": {
+        "operationId": "connections_restart",
+        "summary": "Reconnect a Provider Account",
+        "description": "Reconnects an existing account using its connection ID, actor, and credential. Use the\nDigitalOcean token of the user who owns the connection. Send an empty JSON object to resume a\npending flow or restart an expired or revoked default connection. For DigitalOcean-hosted\nconsent, show the returned `authorization.connect_url` and verification code to the user.\nAn active connection with valid access needs no further authorization.\n\nIf your OAuth app hosts the callback, use\n`POST /v2/action-gateway/connections/{id}/authorization/start` to get the provider consent URL\nand state.",
+        "tags": [
+          "Action Gateway"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/connection_id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "force": {
+                    "type": "boolean",
+                    "default": false,
+                    "example": false,
+                    "description": "Invalidate an active or pending direct OAuth grant and require fresh consent. Tools that use the connection may need authorization again. Other credential kinds return 400."
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Returns the connection and any authorization the user needs to complete.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connection_response"
+                },
+                "example": {
+                  "connection": {
+                    "id": "39f9f768-a7f9-4c91-9557-3328c53dd054",
+                    "provider": "github",
+                    "user_id": "user-123",
+                    "status": "pending"
+                  },
+                  "authorization": {
+                    "status": "requires_authorization",
+                    "connect_url": "https://cloud.digitalocean.com/security/connectlinks/confirm?token=example-token",
+                    "verification_code": "example1",
+                    "authorization_url": "",
+                    "state": "",
+                    "expires_at": "2026-11-28T16:00:00Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/authorization_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{}' \\\n  \"https://api.digitalocean.com/v2/action-gateway/connections/39f9f768-a7f9-4c91-9557-3328c53dd054/reconnect\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "action_gateway:create"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/action-gateway/connections/{id}/authorization/start": {
+      "post": {
+        "operationId": "connections_run_authorization_start",
+        "summary": "Start Authorization on Your Own Domain",
+        "description": "Starts or resumes OAuth consent for a connection whose credential has a custom callback URL.\nUse the connection owner's token and send an empty JSON object for ordinary consent. A pending\nconnection returns the same URL and state while they are valid. An expired or revoked connection\nstarts a new flow under the same ID. Save the returned state in the user's server-side session\nand redirect the user to `authorization.authorization_url`.\n\nAn active connection needs no redirect. To let the user choose additional Google Drive files,\nsend `trigger_onepick: true`. Have the user choose files with the Google account they connected.",
+        "tags": [
+          "Action Gateway"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/connection_id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "trigger_onepick": {
+                    "type": "boolean",
+                    "default": false,
+                    "example": false,
+                    "description": "Open Google's file picker during consent. The provider must support `picked_file_ids`. An active connection also needs the `https://www.googleapis.com/auth/drive.file` scope and stays active while the user chooses files."
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Returns the connection and any authorization the user needs to complete.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connection_response"
+                },
+                "example": {
+                  "connection": {
+                    "id": "39f9f768-a7f9-4c91-9557-3328c53dd054",
+                    "provider": "github",
+                    "user_id": "user-123",
+                    "status": "pending"
+                  },
+                  "authorization": {
+                    "status": "requires_authorization",
+                    "connect_url": "",
+                    "verification_code": "",
+                    "authorization_url": "https://github.com/login/oauth/authorize?client_id=example-client&state=example-state",
+                    "state": "example-state",
+                    "expires_at": "2026-11-28T16:00:00Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/authorization_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{}' \\\n  \"https://api.digitalocean.com/v2/action-gateway/connections/39f9f768-a7f9-4c91-9557-3328c53dd054/authorization/start\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "action_gateway:create"
+            ]
+          }
+        ]
+      }
+    },
+    "/v2/action-gateway/connections/{id}/authorization/complete": {
+      "post": {
+        "operationId": "connections_run_authorization_complete",
+        "summary": "Complete Authorization on Your Own Domain",
+        "description": "Call this from your backend when the provider returns the user to your callback. Verify that\nthe returned state matches the value in the user's server-side session. Use the connection ID\nsaved in that session and send the state with either the provider's code or its error.\n\nA successful exchange activates a pending connection. A provider error such as `access_denied`\nends the pending flow and returns an expired connection. Completing or canceling a file pick\non an active Google Drive connection leaves it active.\n\nOn HTTP 503, retry the same request. If authorization expired or the provider rejected the\ncode, call `POST /v2/action-gateway/connections/{id}/authorization/start` for a new flow.",
+        "tags": [
+          "Action Gateway"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/connection_id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/connection_authorization_complete"
+              },
+              "examples": {
+                "approved": {
+                  "summary": "User approved access",
+                  "value": {
+                    "state": "example-state",
+                    "code": "example-code"
+                  }
+                },
+                "denied": {
+                  "summary": "User declined access",
+                  "value": {
+                    "state": "example-state",
+                    "error": "access_denied"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Returns the resulting connection status.",
+            "headers": {
+              "ratelimit-limit": {
+                "$ref": "#/components/headers/ratelimit-limit"
+              },
+              "ratelimit-remaining": {
+                "$ref": "#/components/headers/ratelimit-remaining"
+              },
+              "ratelimit-reset": {
+                "$ref": "#/components/headers/ratelimit-reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connection_authorization_complete_response"
+                },
+                "example": {
+                  "connection": {
+                    "id": "39f9f768-a7f9-4c91-9557-3328c53dd054",
+                    "provider": "github",
+                    "user_id": "user-123",
+                    "status": "active"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "503": {
+            "$ref": "#/components/responses/authorization_unavailable"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X POST \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"state\":\"example-state\",\"code\":\"example-code\"}' \\\n  \"https://api.digitalocean.com/v2/action-gateway/connections/39f9f768-a7f9-4c91-9557-3328c53dd054/authorization/complete\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "action_gateway:create"
             ]
           }
         ]
@@ -22871,7 +23215,7 @@
       "get": {
         "operationId": "catalog_list_products",
         "summary": "List Products for a SKU",
-        "description": "To get the current prices for one SKU, send a GET request to\n`/v2/catalog/products?sku=$SKU`.\n\nOnly prices in effect now are returned.\n",
+        "description": "To get the current prices for one SKU, send a GET request to\n`/v2/catalog/products?sku=$SKU`.\n\nThe response is a list holding at most one product, because exactly one SKU is\nlooked up. Only prices in effect now are returned.\n",
         "tags": [
           "Product Catalog [Public Preview]"
         ],
@@ -22885,19 +23229,19 @@
             "$ref": "#/components/responses/products"
           },
           "400": {
-            "$ref": "#/components/responses/bad_request"
+            "$ref": "#/components/responses/bad_request-2"
           },
           "429": {
-            "$ref": "#/components/responses/too_many_requests"
+            "$ref": "#/components/responses/too_many_requests-2"
           },
           "500": {
-            "$ref": "#/components/responses/server_error"
+            "$ref": "#/components/responses/server_error-2"
           },
           "503": {
             "$ref": "#/components/responses/catalog_unavailable"
           },
           "default": {
-            "$ref": "#/components/responses/unexpected_error"
+            "$ref": "#/components/responses/unexpected_error-2"
           }
         },
         "x-codeSamples": [
@@ -22925,17 +23269,20 @@
           "200": {
             "$ref": "#/components/responses/product_groups"
           },
+          "400": {
+            "$ref": "#/components/responses/bad_request-2"
+          },
           "429": {
-            "$ref": "#/components/responses/too_many_requests"
+            "$ref": "#/components/responses/too_many_requests-2"
           },
           "500": {
-            "$ref": "#/components/responses/server_error"
+            "$ref": "#/components/responses/server_error-2"
           },
           "503": {
             "$ref": "#/components/responses/catalog_unavailable"
           },
           "default": {
-            "$ref": "#/components/responses/unexpected_error"
+            "$ref": "#/components/responses/unexpected_error-2"
           }
         },
         "x-codeSamples": [
@@ -22981,25 +23328,25 @@
         ],
         "responses": {
           "200": {
-            "$ref": "#/components/responses/skus"
+            "$ref": "#/components/responses/group_skus"
           },
           "400": {
-            "$ref": "#/components/responses/bad_request"
+            "$ref": "#/components/responses/bad_request-2"
           },
           "404": {
-            "$ref": "#/components/responses/not_found"
+            "$ref": "#/components/responses/not_found-2"
           },
           "429": {
-            "$ref": "#/components/responses/too_many_requests"
+            "$ref": "#/components/responses/too_many_requests-2"
           },
           "500": {
-            "$ref": "#/components/responses/server_error"
+            "$ref": "#/components/responses/server_error-2"
           },
           "503": {
             "$ref": "#/components/responses/catalog_unavailable"
           },
           "default": {
-            "$ref": "#/components/responses/unexpected_error"
+            "$ref": "#/components/responses/unexpected_error-2"
           }
         },
         "x-codeSamples": [
@@ -23045,19 +23392,19 @@
             "$ref": "#/components/responses/skus"
           },
           "400": {
-            "$ref": "#/components/responses/bad_request"
+            "$ref": "#/components/responses/bad_request-2"
           },
           "429": {
-            "$ref": "#/components/responses/too_many_requests"
+            "$ref": "#/components/responses/too_many_requests-2"
           },
           "500": {
-            "$ref": "#/components/responses/server_error"
+            "$ref": "#/components/responses/server_error-2"
           },
           "503": {
             "$ref": "#/components/responses/catalog_unavailable"
           },
           "default": {
-            "$ref": "#/components/responses/unexpected_error"
+            "$ref": "#/components/responses/unexpected_error-2"
           }
         },
         "x-codeSamples": [
@@ -45518,7 +45865,7 @@
             "$ref": "#/components/responses/nfs_create"
           },
           "400": {
-            "$ref": "#/components/responses/bad_request-2"
+            "$ref": "#/components/responses/bad_request-3"
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
@@ -56800,7 +57147,7 @@
             "$ref": "#/components/responses/key_create"
           },
           "400": {
-            "$ref": "#/components/responses/bad_request-3"
+            "$ref": "#/components/responses/bad_request-4"
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
@@ -56957,7 +57304,7 @@
             "$ref": "#/components/responses/key_update"
           },
           "400": {
-            "$ref": "#/components/responses/bad_request-3"
+            "$ref": "#/components/responses/bad_request-4"
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
@@ -57023,7 +57370,7 @@
             "$ref": "#/components/responses/key_update"
           },
           "400": {
-            "$ref": "#/components/responses/bad_request-3"
+            "$ref": "#/components/responses/bad_request-4"
           },
           "401": {
             "$ref": "#/components/responses/unauthorized"
@@ -77024,7 +77371,7 @@
       },
       "filter": {
         "name": "filter",
-        "description": "Only return SKUs whose attribute matches. Written as name, operator and value, such\nas `vcpu>=32` or `gpu_model=nvidia_h100`. Operators are `=`, `>`, `>=`, `<` and `<=`.\n`=` compares text without regard to case; the other operators need a number.\n\nRepeat the parameter to combine filters; a SKU must match all of them. Up to 20\nfilters are allowed. Only attributes listed in the group's\n`searchable_attributes` can be used.",
+        "description": "Only return SKUs whose attribute matches. Written as name, operator and value, such\nas `vcpu>=32` or `gpu_model=nvidia_h100`. Operators are `=`, `>`, `>=`, `<` and `<=`.\n`=` compares text without regard to case; the other operators need a number.\n\nRepeat the parameter to combine filters; a SKU must match all of them. Up to 20\nfilters are allowed. When searching a group, only attributes in the group's\n`searchable_attributes` can be used. When searching the whole catalog, any\nattribute that is searchable in at least one group can be used.",
         "in": "query",
         "required": false,
         "schema": {
@@ -80302,7 +80649,7 @@
           "redirect_url": {
             "type": "string",
             "maxLength": 1024,
-            "description": "OAuth clients only. Optional absolute HTTPS redirect URI registered at the provider, with no user information or fragment. Requires custom OAuth redirects to be enabled for the account. Omit to use DigitalOcean's callback. Cannot be changed after registration.",
+            "description": "OAuth clients only. Optional absolute HTTPS redirect URI registered at the provider, with no user information or fragment. Omit to use DigitalOcean's callback. Cannot be changed after registration.",
             "example": "https://app.example.com/oauth/callback"
           },
           "skip_api_key_verification": {
@@ -81014,7 +81361,7 @@
       "connection_authorization": {
         "type": "object",
         "nullable": true,
-        "description": "Present only while a connection is pending. Send the user to `connect_url`, then read the connection until it becomes active or expired.",
+        "description": "The next step for the user. DigitalOcean-hosted consent returns a connect URL and verification code. A credential with its own callback URL returns a provider authorization URL and state.",
         "properties": {
           "status": {
             "type": "string",
@@ -81026,20 +81373,30 @@
           },
           "connect_url": {
             "type": "string",
-            "description": "Browser URL, on a DigitalOcean Cloud origin, where the user authorizes the connection.",
+            "description": "DigitalOcean-hosted consent URL. Empty when your app hosts the callback.",
             "example": "https://cloud.digitalocean.com/security/connectlinks/confirm?token=eyJhbGciOi"
           },
           "verification_code": {
             "type": "string",
             "example": "97rwxzcy",
-            "description": "Verification code issued with `connect_url`."
+            "description": "Verification code issued with `connect_url`. Empty when your app hosts the callback."
+          },
+          "authorization_url": {
+            "type": "string",
+            "description": "Provider consent URL to open in the user's browser when your app hosts the callback. Empty for DigitalOcean-hosted consent.",
+            "example": "https://github.com/login/oauth/authorize?client_id=example-client&state=example-state"
+          },
+          "state": {
+            "type": "string",
+            "description": "Store this value in the user's server-side session and compare it with the state returned to your callback. Empty for DigitalOcean-hosted consent.",
+            "example": "example-state"
           },
           "expires_at": {
             "type": "string",
             "format": "date-time",
             "nullable": true,
             "example": "2026-07-14T01:00:00Z",
-            "description": "When the authorization expires. If the connection expires, reconnect it (or start authorization again for custom `redirect_url` credentials) to get a new link."
+            "description": "When the authorization expires. If the link expires, call `POST /v2/action-gateway/connections/{id}/reconnect` (or `POST /v2/action-gateway/connections/{id}/authorization/start` for custom `redirect_url` credentials) to get a new link."
           }
         }
       },
@@ -81055,7 +81412,7 @@
             ]
           },
           "authorization": {
-            "description": "Present only while the connection is pending.",
+            "description": "Present when the user needs to authorize access or choose additional files.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/connection_authorization"
@@ -81303,6 +81660,67 @@
             "nullable": true,
             "description": "When the status check completed.",
             "example": "2026-07-14T01:05:00Z"
+          }
+        }
+      },
+      "connection_authorization_complete": {
+        "type": "object",
+        "description": "The values returned to your OAuth callback. Send state and exactly one of code or error.",
+        "required": [
+          "state"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "code"
+            ]
+          },
+          {
+            "required": [
+              "error"
+            ]
+          }
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Provider-returned state that matches the value saved in the user's session.",
+            "example": "example-state"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Authorization code returned by the provider after the user approves access.",
+            "example": "example-code"
+          },
+          "error": {
+            "type": "string",
+            "minLength": 1,
+            "description": "OAuth error returned by the provider if authorization failed.",
+            "example": "access_denied"
+          },
+          "error_description": {
+            "type": "string",
+            "description": "Provider's optional explanation of the error.",
+            "example": "The user denied access."
+          },
+          "picked_file_ids": {
+            "type": "string",
+            "description": "Comma-separated file IDs returned by Google's file picker, if used.",
+            "example": "example-file-1,example-file-2"
+          }
+        }
+      },
+      "connection_authorization_complete_response": {
+        "type": "object",
+        "description": "The connection after processing the provider's callback.",
+        "required": [
+          "connection"
+        ],
+        "properties": {
+          "connection": {
+            "$ref": "#/components/schemas/connection"
           }
         }
       },
@@ -94264,7 +94682,7 @@
         "properties": {
           "unit": {
             "type": "string",
-            "description": "What `rate` is charged per, such as `ITEM_PER_HOUR` or `GIB`.",
+            "description": "What `rate` is charged per, such as `ITEM_PER_HOUR` or `GIB`. Every unit is listed in the Product Catalog overview.",
             "example": "ITEM_PER_SECOND"
           },
           "rate": {
@@ -94454,7 +94872,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "The group's identifier.",
+            "description": "The group's identifier, as returned by [List Product Groups](#operation/catalog_list_product_groups). Use it as `group_id` when searching SKUs.",
             "example": "droplet-dedicated-amd"
           },
           "name": {
@@ -94479,7 +94897,7 @@
           },
           "unit": {
             "type": "string",
-            "description": "What `rate` is charged per, such as `ITEM_PER_HOUR` or `GIB`.",
+            "description": "What `rate` is charged per, such as `ITEM_PER_HOUR` or `GIB`. Every unit is listed in the Product Catalog overview.",
             "example": "ITEM_PER_SECOND"
           },
           "rate": {
@@ -131219,6 +131637,34 @@
           }
         }
       },
+      "authorization_unavailable": {
+        "description": "OAuth authorization is temporarily unavailable. Retry the same request.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "description": "The reason authorization is unavailable.",
+                  "example": "OAuth provider authorization is temporarily unavailable"
+                }
+              }
+            }
+          }
+        }
+      },
       "endpoint_name_taken": {
         "description": "An endpoint with this name already exists in the team (endpoint_name_taken).",
         "headers": {
@@ -133711,19 +134157,22 @@
           }
         }
       },
-      "products": {
-        "description": "The products for the SKU, under the `products` key. The list is empty when the SKU doesn't exist or isn't for sale.",
-        "headers": {
-          "ratelimit-limit": {
-            "$ref": "#/components/headers/ratelimit-limit"
-          },
-          "ratelimit-remaining": {
-            "$ref": "#/components/headers/ratelimit-remaining"
-          },
-          "ratelimit-reset": {
-            "$ref": "#/components/headers/ratelimit-reset"
+      "unexpected_error-2": {
+        "description": "There was an unexpected error.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            },
+            "example": {
+              "id": "example_error",
+              "message": "some error message"
+            }
           }
-        },
+        }
+      },
+      "products": {
+        "description": "The SKU's product under the `products` key. This is always a list: it holds one product, or none when the SKU doesn't exist or isn't for sale.",
         "content": {
           "application/json": {
             "schema": {
@@ -133807,19 +134256,59 @@
           }
         }
       },
-      "catalog_unavailable": {
-        "description": "The catalog can't be read right now. Try again shortly.",
+      "bad_request-2": {
+        "description": "A query parameter is invalid, such as an unknown parameter, a malformed filter or SKU, or a `page_size` out of range. `message` says which.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            },
+            "example": {
+              "id": "bad_request",
+              "message": "filter \"vcpu>=abc\" needs a numeric value for >="
+            }
+          }
+        }
+      },
+      "too_many_requests-2": {
+        "description": "Too many requests. Wait for the number of seconds in `retry-after` before trying again.",
         "headers": {
-          "ratelimit-limit": {
-            "$ref": "#/components/headers/ratelimit-limit"
-          },
-          "ratelimit-remaining": {
-            "$ref": "#/components/headers/ratelimit-remaining"
-          },
-          "ratelimit-reset": {
-            "$ref": "#/components/headers/ratelimit-reset"
+          "retry-after": {
+            "description": "Seconds to wait before retrying.",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 5
           }
         },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            },
+            "example": {
+              "id": "Too Many Requests",
+              "message": "Too many requests"
+            }
+          }
+        }
+      },
+      "server_error-2": {
+        "description": "There was a server error.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            },
+            "example": {
+              "id": "server_error",
+              "message": "Unexpected server-side error"
+            }
+          }
+        }
+      },
+      "catalog_unavailable": {
+        "description": "The catalog can't be read right now. Try again shortly.",
         "content": {
           "application/json": {
             "schema": {
@@ -133834,17 +134323,6 @@
       },
       "product_groups": {
         "description": "The product groups, under the `groups` key. Every group comes after the group it belongs to.",
-        "headers": {
-          "ratelimit-limit": {
-            "$ref": "#/components/headers/ratelimit-limit"
-          },
-          "ratelimit-remaining": {
-            "$ref": "#/components/headers/ratelimit-remaining"
-          },
-          "ratelimit-reset": {
-            "$ref": "#/components/headers/ratelimit-reset"
-          }
-        },
         "content": {
           "application/json": {
             "schema": {
@@ -133914,26 +134392,15 @@
           }
         }
       },
-      "skus": {
-        "description": "One page of matching SKUs, sorted by SKU, under the `skus` key.",
-        "headers": {
-          "ratelimit-limit": {
-            "$ref": "#/components/headers/ratelimit-limit"
-          },
-          "ratelimit-remaining": {
-            "$ref": "#/components/headers/ratelimit-remaining"
-          },
-          "ratelimit-reset": {
-            "$ref": "#/components/headers/ratelimit-reset"
-          }
-        },
+      "group_skus": {
+        "description": "The searched group under the `group` key, and one page of matching SKUs, sorted by SKU, under the `skus` key.",
         "content": {
           "application/json": {
             "schema": {
               "type": "object",
               "properties": {
                 "group": {
-                  "description": "The searched group. Left out when searching the whole catalog.",
+                  "description": "The searched group.",
                   "allOf": [
                     {
                       "$ref": "#/components/schemas/product_group_ref"
@@ -133961,6 +134428,7 @@
                 }
               },
               "required": [
+                "group",
                 "skus",
                 "total_count",
                 "terms"
@@ -133971,6 +134439,113 @@
                 "id": "droplet-dedicated-amd",
                 "name": "Dedicated AMD"
               },
+              "skus": [
+                {
+                  "sku": "1-DR-DROPL-00700",
+                  "display_name": "v5 General Purpose",
+                  "group": {
+                    "id": "droplet-dedicated-amd",
+                    "name": "Dedicated AMD"
+                  },
+                  "attributes": [
+                    {
+                      "name": "cpu_type",
+                      "value": "Dedicated"
+                    },
+                    {
+                      "name": "disk_gb",
+                      "value": "50",
+                      "unit": "GIB"
+                    },
+                    {
+                      "name": "memory_gb",
+                      "value": "64",
+                      "unit": "GIB"
+                    },
+                    {
+                      "name": "network_throughput_gbps",
+                      "value": "32"
+                    },
+                    {
+                      "name": "plan_family",
+                      "value": "General Purpose"
+                    },
+                    {
+                      "name": "vcpu",
+                      "value": "32"
+                    }
+                  ],
+                  "prices": [
+                    {
+                      "currency": "USD",
+                      "unit": "ITEM_PER_SECOND",
+                      "rate": "0.000322632915",
+                      "monthly_cap": "864.14"
+                    }
+                  ],
+                  "allowances": [
+                    {
+                      "quantity": "9000",
+                      "unit": "GIB"
+                    }
+                  ]
+                }
+              ],
+              "total_count": 2,
+              "next_page_token": "eyJvZmZzZXQiOjF9",
+              "terms": "All prices are exclusive of applicable taxes. This API is currently in Public Preview."
+            }
+          }
+        }
+      },
+      "not_found-2": {
+        "description": "The product group was not found.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            },
+            "example": {
+              "id": "not_found",
+              "message": "product group \"nope\" not found"
+            }
+          }
+        }
+      },
+      "skus": {
+        "description": "One page of matching SKUs, sorted by SKU, under the `skus` key.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "skus": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/catalog_sku"
+                  }
+                },
+                "total_count": {
+                  "type": "integer",
+                  "description": "Number of matching SKUs across all pages.",
+                  "example": 2
+                },
+                "next_page_token": {
+                  "type": "string",
+                  "description": "Pass as `page_token` to get the next page. Left out on the last page.",
+                  "example": "eyJvZmZzZXQiOjF9"
+                },
+                "terms": {
+                  "$ref": "#/components/schemas/terms"
+                }
+              },
+              "required": [
+                "skus",
+                "total_count",
+                "terms"
+              ]
+            },
+            "example": {
               "skus": [
                 {
                   "sku": "1-DR-DROPL-00700",
@@ -144442,7 +145017,7 @@
           }
         }
       },
-      "bad_request-2": {
+      "bad_request-3": {
         "description": "Size must be greater than or equal to 50Gib",
         "headers": {
           "ratelimit-limit": {
@@ -150252,7 +150827,7 @@
           }
         }
       },
-      "bad_request-3": {
+      "bad_request-4": {
         "description": "Cannot mix fullaccess permission with scoped permissions",
         "headers": {
           "ratelimit-limit": {
