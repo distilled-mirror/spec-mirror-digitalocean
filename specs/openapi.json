@@ -81037,7 +81037,7 @@
           "is_default": {
             "type": "boolean",
             "readOnly": true,
-            "description": "True for your oldest active connection for this provider and `user_id` (used when no specific connection is selected). Never true for team-shared connections.",
+            "description": "True for your default connection for this provider and `user_id`, which `single` endpoint versions use when a call names no connection. Your first active connection becomes the default until you set another with `update_mask` `is_default`. Deleting the default does not promote another connection. Never true for team-shared connections.",
             "example": true
           },
           "name": {
@@ -81564,7 +81564,7 @@
         "description": "Updates connection configuration or checks credential health.",
         "properties": {
           "update_mask": {
-            "description": "Fields to update: `connection_parameters`, `network`, `deletion_protected`, `name`, or `api_key` (comma-separated string, array of strings, or `{\"paths\": [...]}`). Omitted defaults to `connection_parameters`. Pass `\"status\"` alone with no other fields to check credential health.",
+            "description": "Fields to update: `connection_parameters`, `network`, `deletion_protected`, `name`, `api_key`, or `is_default` (comma-separated string, array of strings, or `{\"paths\": [...]}`). Omitted defaults to `connection_parameters`. Pass `\"status\"` alone with no other fields to check credential health. Pass `is_default` alone.",
             "oneOf": [
               {
                 "type": "string",
@@ -81601,6 +81601,11 @@
             "maxLength": 128,
             "description": "Replacement label. Requires `name` in `update_mask` and multiple connections enabled for your account (400 otherwise).",
             "example": "Work Jira"
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "Set to `true` with `is_default` as the only `update_mask` path to make this active connection your default for its provider and `user_id`. The new default applies to every `single` endpoint version for that actor. Clearing the default is not supported. Requires a connection you own and multiple connections enabled for your account. Team-shared connections cannot be the default.",
+            "example": true
           },
           "connection_parameters": {
             "type": "object",
@@ -82622,7 +82627,7 @@
                 },
                 "connectionId": {
                   "type": "string",
-                  "description": "Optional, endpoint versions only. Narrows the rule to calls through this connection (must belong to the endpoint actor or `additional_connection_ids`). `tool` may be `*` for all tools on that connection's provider. Requires multiple connections enabled.",
+                  "description": "Optional, endpoint versions only. Narrows the rule to calls through this connection (must belong to the endpoint actor or `additional_connection_ids`, or be listed in `selected_connection_ids` on a `selected` version). `tool` may be `*` for all tools on that connection's provider. Requires multiple connections enabled.",
                   "example": "39f9f768-a7f9-4c91-9557-3328c53dd054"
                 },
                 "connectionProvider": {
@@ -82847,14 +82852,23 @@
             "enum": [
               "connectionSelectionUnspecified",
               "single",
-              "multiple"
+              "multiple",
+              "selected"
             ],
-            "description": "Account selection mode for this version (`single` or `multiple`).",
+            "description": "Account selection mode for this version (`single`, `multiple`, or `selected`).",
             "example": "single"
           },
           "additional_connection_ids": {
             "type": "array",
             "description": "Extra connection IDs explicitly added alongside the actor's own connections.",
+            "items": {
+              "type": "string"
+            },
+            "example": []
+          },
+          "selected_connection_ids": {
+            "type": "array",
+            "description": "Complete list of connection IDs a `selected` version can use, including the actor's own.",
             "items": {
               "type": "string"
             },
@@ -83090,19 +83104,32 @@
             "type": "string",
             "enum": [
               "single",
-              "multiple"
+              "multiple",
+              "selected"
             ],
-            "description": "Account selection mode: `single` (default) or `multiple`. Requires `actor_id` and multiple connections enabled on your account.",
+            "description": "Account selection mode. `single` (default when omitted) runs a call that names no connection on the actor's default connection for the provider. `multiple` requires the call to name a connection when the version can use several for the provider. `selected` limits the version to `selected_connection_ids`. Setting a mode requires `actor_id` and multiple connections enabled on your account. When the endpoint's current version uses `selected`, the request must set this field.",
             "example": "single"
           },
           "additional_connection_ids": {
             "type": "array",
             "maxItems": 1000,
-            "description": "Extra connection IDs in your team (owned by you or shared with your team) added alongside the actor's own connections. Requires `actor_id` and multiple connections enabled.",
+            "description": "Extra connection IDs in your team (owned by you or shared with your team) added alongside the actor's own connections. Requires `actor_id` and multiple connections enabled. Cannot be combined with `selected` mode.",
             "items": {
               "type": "string"
             },
             "example": []
+          },
+          "selected_connection_ids": {
+            "type": "array",
+            "maxItems": 1000,
+            "description": "Complete list of connection IDs a `selected` version can use, across all providers. Include the actor's own connections. Each ID must be a connection in your team that you hold or that is shared with your team. With one ID for a provider, calls for that provider run on it. With several, every call for that provider must name one with `connection_id`. An empty list blocks tools that need a connection. Allowed only with `selected` mode.",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "39f9f768-a7f9-4c91-9557-3328c53dd054",
+              "6c0e2f1a-8b4d-4c3e-9f7a-1d2e3f4a5b6c"
+            ]
           },
           "policy": {
             "$ref": "#/components/schemas/endpoint_policy"
@@ -85409,6 +85436,11 @@
             "type": "string",
             "description": "Known workflow inputs as one string of comma-separated `key:value` pairs, such as identifiers or settings. Used as context, not for keyword matching.",
             "example": "project:checkout"
+          },
+          "connection_id": {
+            "type": "string",
+            "description": "Limits the query to tools that run on this connection, which the endpoint version must be able to use. Excludes tools that need no connection. Endpoints only.",
+            "example": "39f9f768-a7f9-4c91-9557-3328c53dd054"
           }
         },
         "required": [
@@ -85520,7 +85552,7 @@
           },
           "_meta": {
             "type": "object",
-            "description": "Additional result metadata. Keys include:\n\n- `status`: `requires_approval`, `requires_authorization`, or\n  `requires_connection_configuration` when the call stopped before\n  running.\n\n- `approval_id`, `tool_name`, `expires_at`, and `decide`: present with\n  `requires_approval`. `decide` gives the `method`, `path`, and `body`\n  of the approval request to send. Approve the call, then repeat it\n  with the same arguments before `expires_at`.\n\n- `retry`: `{\"attempt_count\": N, \"exhausted\": bool}` when the gateway\n  retried the call.\n\n- `output_view`: the output view applied to the result.\n- `cache`: whether the result came from cache, with its age on a hit.",
+            "description": "Additional result metadata. Keys include:\n\n- `status`: `requires_approval`, `requires_authorization`, or\n  `requires_connection_configuration` when the call stopped before\n  running.\n\n- `approval_id`, `tool_name`, `expires_at`, and `decide`: present with\n  `requires_approval`. `decide` gives the `method`, `path`, and `body`\n  of the approval request to send. Approve the call, then repeat it\n  with the same arguments before `expires_at`.\n\n- `retry`: `{\"attempt_count\": N, \"exhausted\": bool}` when the gateway\n  retried the call.\n\n- `output_view`: the output view applied to the result.\n- `cache`: whether the result came from cache, with its age on a hit.\n- `connections`: when a call must name a connection and did not, the\n  connections the policy permits, each with `connection_id`, `name`,\n  `actor_id`, and `status`. Repeat the call with one as `connection_id`.",
             "properties": {
               "cache": {
                 "$ref": "#/components/schemas/cache_status"
@@ -85560,6 +85592,60 @@
         "required": [
           "maxAgeSeconds"
         ]
+      },
+      "search_connection": {
+        "type": "object",
+        "description": "A connection a tool call can run on.",
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "description": "Pass as `connection_id` on the call to run it on this connection.",
+            "example": "39f9f768-a7f9-4c91-9557-3328c53dd054"
+          },
+          "name": {
+            "type": "string",
+            "description": "The connection's label. Names can repeat.",
+            "example": "Work Jira"
+          },
+          "actor_id": {
+            "type": "string",
+            "description": "The actor that holds the connection, which can differ from the endpoint's actor.",
+            "example": "alice"
+          },
+          "status": {
+            "type": "string",
+            "example": "active"
+          },
+          "default": {
+            "type": "boolean",
+            "description": "True for the connection a call that names no connection runs on. No connection is marked when the call must name one.",
+            "example": true
+          },
+          "credential_kind": {
+            "type": "string",
+            "enum": [
+              "digitalocean_oauth",
+              "private_oauth",
+              "team_api_key",
+              "none"
+            ],
+            "description": "`digitalocean_oauth`, `private_oauth`, `team_api_key`, or `none`. Absent on a query that sets `connection_id`.",
+            "example": "private_oauth"
+          },
+          "reusable_by_team": {
+            "type": "boolean",
+            "description": "True when the connection is shared with your team. Absent on a query that sets `connection_id`.",
+            "example": false
+          },
+          "provider_data": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Account or workspace details the provider returned when the account was connected, such as an account email or workspace name, to help the agent choose between accounts. Fields depend on the provider. Credentials are removed. Absent when the provider returned none.",
+            "example": {
+              "workspace_name": "Acme"
+            }
+          }
+        }
       },
       "search_tools_result": {
         "type": "object",
@@ -85605,6 +85691,13 @@
             "type": "number",
             "description": "The relevance score. Higher is more relevant.",
             "example": 0.92
+          },
+          "connections": {
+            "type": "array",
+            "description": "For a tool that needs a connection, the connections a call can run on. Present on endpoint versions that use `multiple` or `selected` mode or list `additional_connection_ids`, and on a query that sets `connection_id`. Empty before the actor connects an account. Omits connections the policy denies for the tool. Absent for tools that need no connection or when the lookup fails.",
+            "items": {
+              "$ref": "#/components/schemas/search_connection"
+            }
           }
         }
       },
@@ -85706,6 +85799,11 @@
               "query": "DigitalOcean cloud computing",
               "max_results": 1
             }
+          },
+          "connection_id": {
+            "type": "string",
+            "description": "Runs the call on this connection, or fails if the endpoint version cannot use it. Omit or send `null` to use the version's selection for the provider. Required when the version can use several connections for the tool's provider in `multiple` or `selected` mode. Invalid for tools that need no connection. Endpoints only.",
+            "example": "39f9f768-a7f9-4c91-9557-3328c53dd054"
           }
         },
         "required": [
@@ -85786,7 +85884,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "Python source to run. The sandbox provides `invoke_digitalocean_tool(name: str, arguments: dict) -> dict`, which calls a catalog tool under the session's policy and returns a tool result.",
+            "description": "Python source to run. The sandbox provides `invoke_digitalocean_tool(name: str, arguments: dict, *, connection_id: str | None = None) -> dict`, which calls a catalog tool under the session's policy and returns a tool result. Pass `connection_id` to run the call on a specific connection.",
             "example": "print(\"hello from Action Gateway\")"
           }
         },
@@ -107360,6 +107458,11 @@
             "example": false,
             "description": "A boolean value indicating whether GPU nodes in the cluster are launched with images that do not include pre-installed GPU drivers, allowing GPU drivers to be managed by a GPU operator instead. Mutually exclusive with other GPU-related cluster options, such as `nvidia_gpu_dra_driver` and `amd_gpu_dra_driver`. When omitted on create, the default value is false."
           },
+          "disable_managed_gateway_api": {
+            "type": "boolean",
+            "example": true,
+            "description": "A boolean value indicating whether the managed Gateway API is disabled for the cluster. Set to `true` to opt out of the managed Gateway API. Once a cluster has opted out, DOKS stops reconciling the Gateway API CRDs, and you become responsible for installing, upgrading, and maintaining them. While you run your own versions of the Gateway API CRDs, using Gateway API with the `cilium` GatewayClass is not supported. This cannot be set back to `false`; attempting to do so returns a `422` error. When omitted, the current value is left unchanged."
+          },
           "status": {
             "type": "object",
             "readOnly": true,
@@ -107755,6 +107858,11 @@
             "type": "boolean",
             "example": false,
             "description": "A boolean value indicating whether GPU nodes in the cluster are launched with images that do not include pre-installed GPU drivers, allowing GPU drivers to be managed by a GPU operator instead. Mutually exclusive with other GPU-related cluster options, such as `nvidia_gpu_dra_driver` and `amd_gpu_dra_driver`. When omitted, the current value is left unchanged."
+          },
+          "disable_managed_gateway_api": {
+            "type": "boolean",
+            "example": true,
+            "description": "A boolean value indicating whether the managed Gateway API is disabled for the cluster. Set to `true` to opt out of the managed Gateway API. Once a cluster has opted out, DOKS stops reconciling the Gateway API CRDs, and you become responsible for installing, upgrading, and maintaining them. While you run your own versions of the Gateway API CRDs, using Gateway API with the `cilium` GatewayClass is not supported. This cannot be set back to `false`. When omitted, the current value is left unchanged."
           },
           "control_plane_firewall": {
             "$ref": "#/components/schemas/control_plane_firewall"
@@ -116661,6 +116769,11 @@
                   "type": "string",
                   "example": "10.118.0.35",
                   "description": "The gateway IP address of the VPC NAT gateway."
+                },
+                "default_gateway": {
+                  "type": "boolean",
+                  "example": true,
+                  "description": "Whether the VPC NAT gateway is the default gateway for the VPC. When `true`, the VPC's default route (`0.0.0.0/0`) sends traffic through this NAT gateway."
                 }
               }
             },
@@ -116780,7 +116893,8 @@
                 "default_gateway": {
                   "type": "boolean",
                   "example": true,
-                  "description": "The classification of the NAT gateway as the default egress route for the VPC traffic."
+                  "default": false,
+                  "description": "Whether to make the VPC NAT gateway the default gateway for the VPC. When `true`, the VPC's default route (`0.0.0.0/0`) is set to send traffic through this NAT gateway, replacing a default route to another NAT gateway."
                 }
               },
               "required": [
@@ -116872,11 +116986,12 @@
                 "default_gateway": {
                   "type": "boolean",
                   "example": false,
-                  "description": "The classification of the NAT gateway as the default egress route for the VPC traffic."
+                  "default": false,
+                  "description": "Whether to make the VPC NAT gateway the default gateway for the VPC. When `true`, the VPC's default route (`0.0.0.0/0`) is set to send traffic through this NAT gateway, replacing a default route to another NAT gateway. When `false` or omitted, the default route is removed if it points to this NAT gateway."
                 }
               }
             },
-            "description": "An array of VPCs associated with the VPC NAT gateway."
+            "description": "An array of VPCs associated with the VPC NAT gateway. An update applies the default route setting to every VPC attached to the NAT gateway, not only the VPCs in this array. Any attached VPC that isn't sent with `default_gateway: true` loses its default route if that route points to this NAT gateway. This includes updates that omit `vpcs`, such as a rename. To keep this NAT gateway as a VPC's default gateway, include the VPC with `default_gateway: true` in every update."
           },
           "udp_timeout_seconds": {
             "type": "integer",
@@ -151850,7 +151965,7 @@
                 {
                   "type": "object",
                   "properties": {
-                    "vpc_subnet": {
+                    "vpc_subnets": {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/vpc_subnet"
@@ -160424,7 +160539,7 @@
       },
       "all_vpc_subnets": {
         "value": {
-          "vpc_subnet": [
+          "vpc_subnets": [
             {
               "id": "4de7ac8b-495b-4884-9a69-1050c6793cd6",
               "urn": "do:vpc_subnet:4de7ac8b-495b-4884-9a69-1050c6793cd6",
@@ -160486,7 +160601,8 @@
                 {
                   "vpc_uuid": "0eb1752f-807b-4562-a077-8018e13ab1fb",
                   "subnet_uuid": "cbd79771-23eb-49be-b5ea-59cc56222622",
-                  "gateway_ip": "10.118.0.35"
+                  "gateway_ip": "10.118.0.35",
+                  "default_gateway": true
                 }
               ],
               "egresses": {
@@ -160614,7 +160730,8 @@
               {
                 "vpc_uuid": "0eb1752f-807b-4562-a077-8018e13ab1fb",
                 "subnet_uuid": "cbd79771-23eb-49be-b5ea-59cc56222622",
-                "gateway_ip": "10.118.0.35"
+                "gateway_ip": "10.118.0.35",
+                "default_gateway": false
               }
             ],
             "egresses": {
