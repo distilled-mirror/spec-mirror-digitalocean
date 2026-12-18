@@ -109241,6 +109241,11 @@
             "description": "Whether an HTTP request, command, or console session resumes the MicroVM when it is paused.",
             "example": true
           },
+          "privileged": {
+            "type": "boolean",
+            "description": "Whether the workload runs under the privileged profile, which an image that runs its own container engine, such as Docker, needs. Fixed at create.",
+            "example": false
+          },
           "http_protocol": {
             "type": "string",
             "enum": [
@@ -109431,6 +109436,11 @@
             "example": [
               "exec nginx -g 'daemon off;'"
             ]
+          },
+          "privileged": {
+            "type": "boolean",
+            "description": "Whether the workload runs under the privileged profile, which an image\nthat runs its own container engine, such as Docker, needs. A privileged\nworkload has every Linux capability, access to the MicroVM's devices,\nand a writable `/sys`. Fixed at create.\n\nOmit it to use your team's default: privileged when Docker workloads\nare enabled for your team, and unprivileged otherwise. Set it to\n`false` to run this MicroVM unprivileged on a team that has Docker\nworkloads enabled. `true` is rejected for a team that does not.\n\nOnly valid with `source.oci_ref`. With `source.checkpoint_id`, setting\nit at all is rejected: a MicroVM restored from a checkpoint captured\nfrom a MicroVM keeps its origin's value, and a MicroVM created from a\ncheckpoint prepared from an image is unprivileged.\n",
+            "example": false
           },
           "tags": {
             "type": "array",
@@ -136202,7 +136212,7 @@
                 "backup_progress": {
                   "type": "string",
                   "example": "36",
-                  "description": "If a backup is currently in progress, this attribute shows the percentage of completion. If no backup is in progress, this attribute will be hidden."
+                  "description": "If a backup is currently in progress, this attribute shows the percentage of completion. If no backup is in progress, this attribute will be hidden.\n**Note**: This attribute is not available for PostgreSQL and MySQL Advanced Edition clusters."
                 }
               },
               "required": [
@@ -143869,6 +143879,18 @@
                 "value": {
                   "code": "INVALID_AUTO_PAUSE",
                   "message": "auto_pause.enabled cannot be false; omit it to keep the 5 minute default, or set idle_timeout up to the account maximum"
+                }
+              },
+              "Privileged Without an Image Source": {
+                "value": {
+                  "code": "INVALID_PRIVILEGED",
+                  "message": "privileged may only be set when source.oci_ref is set"
+                }
+              },
+              "Privileged Not Available": {
+                "value": {
+                  "code": "FAILED_PRECONDITION",
+                  "message": "privileged is not available for this account"
                 }
               },
               "Invalid Idle Timeout": {
