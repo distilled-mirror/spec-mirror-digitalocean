@@ -225,7 +225,7 @@
     },
     {
       "name": "Sandboxes",
-      "description": "Sandboxes are isolated microVMs that run your code. By sending requests\nto the `/v2/sandboxes` endpoints, you can create, list, retrieve, update\n(for example `max_timeout_seconds`), pause, resume, fork, roll back, and\ndelete sandboxes; optionally create a sandbox with a managed coding\nagent (`agent` on create) and drive it through `/agent/runs`,\n`/agent/approvals/{request_id}`, `/agent/cancel`, and `/agent/events`;\nstart,\nlist, signal, write stdin to, and attach to commands inside a sandbox;\nstart exec sessions with streaming output, list and reattach keep-alive\nPTYs, resize, stdin, and kill; upload, download, list, watch, and manage\nfiles; create, list, update, and delete team custom templates and poll\ntheir builds; create, list, retrieve, and delete sandbox snapshots;\ncreate, list, retrieve, and delete persistent workspaces that outlive\nany one sandbox and attach to a sandbox on create; and retrieve HTTPS\npreview URLs for guest ports published on create (`ingress_ports`)."
+      "description": "Sandboxes are isolated microVMs that run your code. By sending requests\nto the `/v2/sandboxes` endpoints, you can create, list, retrieve, update\n(for example `max_timeout_seconds`), pause, resume, fork, roll back, and\ndelete sandboxes; optionally create a sandbox with a managed coding\nagent (`agent` on create) and drive it through `/agent/runs`,\n`/agent/approvals/{request_id}`, `/agent/cancel`, and `/agent/events`;\nstart,\nlist, signal, write stdin to, and attach to commands inside a sandbox\n(start, list and attach are deprecated in favor of exec);\nstart exec sessions with streaming output, run them in the background,\nlist, get and reattach background execs and keep-alive PTYs, resize,\nstdin, and kill; upload, download, list, watch, and manage\nfiles; create, list, update, and delete team custom templates and poll\ntheir builds; create, list, retrieve, and delete sandbox snapshots;\ncreate, list, retrieve, and delete persistent workspaces that outlive\nany one sandbox and attach to a sandbox on create; and retrieve HTTPS\npreview URLs for guest ports published on create (`ingress_ports`)."
     },
     {
       "name": "Security",
@@ -54464,7 +54464,8 @@
       "get": {
         "operationId": "sandboxes_list_commands",
         "summary": "List Sandbox Commands",
-        "description": "List running commands. Returns `pid`, `cmd`, and `cwd` only.\n",
+        "deprecated": true,
+        "description": "**Deprecated:** use `GET /v2/sandboxes/{sandbox_id}/exec` instead.\n\nList running commands. Returns `pid`, `cmd`, and `cwd` only.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -54513,7 +54514,8 @@
       "post": {
         "operationId": "sandboxes_create_command",
         "summary": "Start a Sandbox Command",
-        "description": "Start a command and return its `pid`. By default the process keeps running\nafter this call returns; use the attach stream to read output.\n\nPass `wait=true` to block until the process exits. The response then also\nincludes `stdout`, `stderr`, `exit_code`, and truncation / timeout flags.\nEach stream is capped at 1 MiB and encoded as base64 over HTTP JSON.\n",
+        "deprecated": true,
+        "description": "**Deprecated:** use `POST /v2/sandboxes/{sandbox_id}/exec` with `background` set instead.\n\nStart a command and return its `pid`. By default the process keeps running\nafter this call returns; use the attach stream to read output.\n\nPass `wait=true` to block until the process exits. The response then also\nincludes `stdout`, `stderr`, `exit_code`, and truncation / timeout flags.\nEach stream is capped at 1 MiB and encoded as base64 over HTTP JSON.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -54752,7 +54754,8 @@
       "get": {
         "operationId": "sandboxes_get_commands_stream",
         "summary": "Attach to a Sandbox Command",
-        "description": "Stream output from a running command by `pid`. Unknown or exited pids return\n`404`. Each streamed chunk is a JSON object with either `result` (a command\nevent) or `error` (a stream transport error).\n",
+        "deprecated": true,
+        "description": "**Deprecated:** use `GET /v2/sandboxes/{sandbox_id}/exec/{exec_id}/stream` instead.\n\nStream output from a running command by `pid`. Unknown or exited pids return\n`404`. Each streamed chunk is a JSON object with either `result` (a command\nevent) or `error` (a stream transport error).\n",
         "tags": [
           "Sandboxes"
         ],
@@ -54806,7 +54809,7 @@
       "get": {
         "operationId": "sandboxes_list_execs",
         "summary": "List Sandbox Execs",
-        "description": "List the PTY execs started with `keep_alive` that are still running. Execs\nstarted without `keep_alive` are not listed.\n",
+        "description": "List the background execs (running, or exited within the last 5 minutes) and\nthe PTY execs started with `keep_alive` that are still running. Execs started\nwith neither are not listed.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -54861,7 +54864,7 @@
       "post": {
         "operationId": "sandboxes_create_exec",
         "summary": "Start a Sandbox Exec",
-        "description": "Start a command in a sandbox and stream output as Server-Sent Events. Set\n`pty` to allocate a pseudo-terminal. When `pty` or `keep_stdin_open` is set,\nthe stream begins with event `started` containing `exec_id` for later\nresize and stdin writes. With `pty` and `keep_alive`, closing the stream\ndetaches instead of ending the PTY; reattach with\n`GET .../exec/{exec_id}/stream` and end it with\n`POST .../exec/{exec_id}/kill`.\n",
+        "description": "Start a command in a sandbox and stream output as Server-Sent Events. Set\n`pty` to allocate a pseudo-terminal. When `pty` or `keep_stdin_open` is set,\nthe stream begins with event `started` containing `exec_id` for later\nresize and stdin writes. With `pty` and `keep_alive`, closing the stream\ndetaches instead of ending the PTY; reattach with\n`GET .../exec/{exec_id}/stream` and end it with\n`POST .../exec/{exec_id}/kill`.\n\nSet `background` to leave the command running when the stream closes. The\nstream then begins with event `started` containing `exec_id` and carries the\noutput from the start. List background execs with `GET .../exec`, read one\nwith `GET .../exec/{exec_id}`, reattach with `GET .../exec/{exec_id}/stream`\nand end it with `POST .../exec/{exec_id}/kill`.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -54936,11 +54939,71 @@
         ]
       }
     },
+    "/v2/sandboxes/{sandbox_id}/exec/{exec_id}": {
+      "get": {
+        "operationId": "sandboxes_get_exec",
+        "summary": "Get a Sandbox Exec",
+        "description": "Get a background exec or a PTY exec started with `keep_alive` by `exec_id`:\nits state, and its exit code once it has exited. An exited background exec\nstays readable for 5 minutes.\n",
+        "tags": [
+          "Sandboxes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sandbox_id"
+          },
+          {
+            "$ref": "#/components/parameters/exec_id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/sandbox_exec_get"
+          },
+          "400": {
+            "$ref": "#/components/responses/errors_bad_request-2"
+          },
+          "401": {
+            "$ref": "#/components/responses/unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/errors_forbidden-2"
+          },
+          "404": {
+            "$ref": "#/components/responses/errors_not_found-2"
+          },
+          "409": {
+            "$ref": "#/components/responses/errors_conflict-2"
+          },
+          "429": {
+            "$ref": "#/components/responses/too_many_requests"
+          },
+          "500": {
+            "$ref": "#/components/responses/server_error"
+          },
+          "default": {
+            "$ref": "#/components/responses/unexpected_error"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "cURL",
+            "source": "curl -X GET \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer $DIGITALOCEAN_TOKEN\" \\\n  \"https://api.digitalocean.com/v2/sandboxes/01a0ef1a-d873-793d-ae6a-5dd6239be62a/exec/01a0ef1a-d873-793d-ae6a-5dd6239be62a\""
+          }
+        ],
+        "security": [
+          {
+            "bearer_auth": [
+              "sandbox:read"
+            ]
+          }
+        ]
+      }
+    },
     "/v2/sandboxes/{sandbox_id}/exec/{exec_id}/kill": {
       "post": {
         "operationId": "sandboxes_post_exec_kill",
         "summary": "Kill a Sandbox Exec",
-        "description": "Send `SIGKILL` to a PTY exec started with `keep_alive` and free its PTY\nslot. An attached stream ends with `exit`.\n",
+        "description": "Send `SIGKILL` to a background exec, or to a PTY exec started with\n`keep_alive` and free its PTY slot. An attached stream ends with `exit`.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -55157,7 +55220,7 @@
       "get": {
         "operationId": "sandboxes_get_exec_stream",
         "summary": "Attach to a Sandbox Exec",
-        "description": "Stream output of a PTY exec started with `keep_alive` as Server-Sent\nEvents, from now on (output written while detached is not replayed). The\nstream begins with event `started` containing `exec_id` and ends with\n`exit` when the process ends. A newer attach on the same `exec_id` ends\nthis stream without an exit event.\n",
+        "description": "Stream the output of an exec as Server-Sent Events.\n\nFor a background exec the stream replays the retained output from the start\n(the last 1 MiB; a `truncated` event says how much was dropped), then follows\nit live and ends with `exit`. Any number of clients can attach, also after\nthe exec has exited while it is retained (5 minutes).\n\nFor a PTY started with `keep_alive` the stream carries output from now on\n(output written while detached is not replayed), begins with event `started`\ncontaining `exec_id` and ends with `exit` when the process ends. A newer\nattach on the same `exec_id` ends this stream without an exit event.\n",
         "tags": [
           "Sandboxes"
         ],
@@ -80736,7 +80799,7 @@
       "exec_id": {
         "in": "path",
         "name": "exec_id",
-        "description": "The ID of the exec session returned by the start stream.",
+        "description": "The ID of the exec returned by the `started` event of the start stream.",
         "required": true,
         "schema": {
           "type": "string"
@@ -116524,7 +116587,7 @@
       },
       "sandbox_exec_session": {
         "type": "object",
-        "description": "A running PTY exec started with `keep_alive`.",
+        "description": "A background exec, or a running PTY exec started with `keep_alive`.",
         "required": [
           "exec_id"
         ],
@@ -116532,7 +116595,7 @@
           "exec_id": {
             "type": "string",
             "readOnly": true,
-            "description": "The ID of the keep-alive exec.",
+            "description": "The ID of the exec.",
             "example": "01a0ef1a-d873-793d-ae6a-5dd6239be62a"
           },
           "started_at": {
@@ -116559,6 +116622,48 @@
             "readOnly": true,
             "description": "Working directory of the exec.",
             "example": "/workspace"
+          },
+          "state": {
+            "type": "string",
+            "readOnly": true,
+            "enum": [
+              "running",
+              "exited"
+            ],
+            "description": "Whether the exec is still running.",
+            "example": "running"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "readOnly": true,
+            "description": "When the exec exited. Absent while it is running.",
+            "example": "2024-01-15T10:30:12Z"
+          },
+          "exit_code": {
+            "type": "integer",
+            "format": "int32",
+            "readOnly": true,
+            "description": "The exit code. Present only once the exec has exited, so `0` differs from still running.",
+            "example": 0
+          },
+          "timed_out": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "True when a background exec was killed by its timeout.",
+            "example": false
+          },
+          "pty": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "True when the exec runs on a PTY.",
+            "example": false
+          },
+          "background": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "True for an exec started with `background`.",
+            "example": true
           }
         }
       },
@@ -116645,6 +116750,11 @@
             "type": "boolean",
             "description": "When true (requires `pty`), closing the stream detaches instead of ending the PTY. Reattach with `GET .../exec/{exec_id}/stream`; end it with `POST .../exec/{exec_id}/kill`. `timeout_seconds`, when set, is the PTY's lifetime (at most 4 hours); zero means 4 hours. The PTY keeps its slot against the per-sandbox PTY limit until it ends.",
             "example": false
+          },
+          "background": {
+            "type": "boolean",
+            "description": "When true, the command keeps running after the stream closes. The stream begins with event `started` containing `exec_id` and then carries the output. Reattach with `GET .../exec/{exec_id}/stream`, read its state with `GET .../exec/{exec_id}` and end it with `POST .../exec/{exec_id}/kill`. `timeout_seconds`, when set, is the command's lifetime (at most 4 hours); zero means 4 hours. Cannot be combined with `pty`, `keep_alive`, `keep_stdin_open` or `stdin`.",
+            "example": false
           }
         }
       },
@@ -116682,12 +116792,29 @@
             "type": "string",
             "description": "Error message when the process did not exit cleanly.",
             "example": ""
+          },
+          "timed_out": {
+            "type": "boolean",
+            "description": "True when a background exec was killed by its timeout.",
+            "example": false
           }
         }
       },
       "sandbox_exec_keepalive": {
         "type": "object",
         "description": "An empty keepalive event on the exec stream."
+      },
+      "sandbox_exec_truncated": {
+        "type": "object",
+        "description": "Sent first on a background attach when the exec wrote more than the retained output (the last 1 MiB). The output that follows starts after the dropped bytes.",
+        "properties": {
+          "dropped_bytes": {
+            "type": "string",
+            "format": "int64",
+            "description": "How many bytes of output were dropped. Encoded as a string per protobuf JSON.",
+            "example": "32768"
+          }
+        }
       },
       "sandbox_exec_event": {
         "type": "object",
@@ -116713,6 +116840,9 @@
           },
           "keepalive": {
             "$ref": "#/components/schemas/sandbox_exec_keepalive"
+          },
+          "truncated": {
+            "$ref": "#/components/schemas/sandbox_exec_truncated"
           }
         }
       },
@@ -152356,7 +152486,7 @@
         }
       },
       "all_sandbox_execs": {
-        "description": "The response is a JSON object with an `execs` array of keep-alive PTY execs that are still running.",
+        "description": "The response is a JSON object with an `execs` array of background execs and running keep-alive PTY execs.",
         "headers": {
           "ratelimit-limit": {
             "$ref": "#/components/headers/ratelimit-limit"
@@ -152392,7 +152522,23 @@
                         "bash",
                         "-l"
                       ],
-                      "workdir": "/workspace"
+                      "workdir": "/workspace",
+                      "state": "running",
+                      "pty": true
+                    },
+                    {
+                      "exec_id": "01a0ef1b-0c4e-7d2a-9b11-3f6a5c1d7e90",
+                      "started_at": "2024-01-15T10:31:00Z",
+                      "argv": [
+                        "bash",
+                        "-lc",
+                        "make test"
+                      ],
+                      "workdir": "/workspace",
+                      "state": "exited",
+                      "ended_at": "2024-01-15T10:31:12Z",
+                      "exit_code": 3,
+                      "background": true
                     }
                   ]
                 }
@@ -152442,6 +152588,46 @@
                   "result": {
                     "stdout": "aGVsbG8K"
                   }
+                }
+              }
+            }
+          }
+        }
+      },
+      "sandbox_exec_get": {
+        "description": "The exec.",
+        "headers": {
+          "ratelimit-limit": {
+            "$ref": "#/components/headers/ratelimit-limit"
+          },
+          "ratelimit-remaining": {
+            "$ref": "#/components/headers/ratelimit-remaining"
+          },
+          "ratelimit-reset": {
+            "$ref": "#/components/headers/ratelimit-reset"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/sandbox_exec_session"
+            },
+            "examples": {
+              "Exited Background Exec": {
+                "value": {
+                  "exec_id": "01a0ef1a-d873-793d-ae6a-5dd6239be62a",
+                  "started_at": "2024-01-15T10:30:00Z",
+                  "argv": [
+                    "bash",
+                    "-lc",
+                    "make test"
+                  ],
+                  "workdir": "/workspace",
+                  "state": "exited",
+                  "ended_at": "2024-01-15T10:30:12Z",
+                  "exit_code": 3,
+                  "timed_out": false,
+                  "background": true
                 }
               }
             }
